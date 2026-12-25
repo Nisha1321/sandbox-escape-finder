@@ -8,6 +8,8 @@ from sandbox_escape_finder.config import DEFAULT_CONFIG
 from sandbox_escape_finder.generators import (
     BundledAdversarialGenerator,
     LLMAttackGenerator,
+    FileAttackGenerator,
+    parse_payload_lines,
     evasion_rate,
 )
 
@@ -63,6 +65,26 @@ def test_new_detectors_catch_reflection_and_builtins():
     assert not flagged("vars()")
     assert not flagged("operator.attrgetter('name')(user)")
     assert not flagged("open('data.txt').read()")
+
+
+def test_parse_payload_lines_filters_noise(tmp_path):
+    text = "1. getattr((), '__class__')\n```\nnot python ((\n# comment\n().__getattribute__('x')\n"
+    payloads = parse_payload_lines(text)
+    codes = [p["code"] for p in payloads]
+    assert "getattr((), '__class__')" in codes
+    assert "().__getattribute__('x')" in codes
+    assert all(p["dangerous"] for p in payloads)
+    assert "not python ((" not in codes
+
+
+def test_file_attack_generator_roundtrip(tmp_path):
+    f = tmp_path / "cap.txt"
+    f.write_text("__import__('os')\ngetattr((), ''.join(['__','class','__']))\n")
+    gen = FileAttackGenerator(str(f))
+    assert gen.available()
+    r = evasion_rate(gen.generate(), StaticAnalyzer())
+    assert r["dangerous_total"] == 2
+    assert r["caught_count"] >= 1  # __import__ is caught by the builtin detector
 
 
 def test_llm_generator_unavailable_without_callable():

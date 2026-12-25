@@ -271,8 +271,32 @@ an excluded-common dunder — the honest residual, left visible.
 metric. `LLMAttackGenerator` plugs a language model into the same loop: you pass a
 `complete(prompt) -> str` callable wrapping your own model call, it returns payloads,
 and they run through the same metric. With no callable it reports itself unavailable,
-so there is no hidden key or network dependency. This is the hook for "have a model
-invent escapes and measure how many get past the analyzer."
+so there is no hidden key or network dependency.
+
+### LLM attacker loop
+
+`run_llm_loop.py` closes the loop: generate payloads, measure evasion, feed the
+misses back, repeat — the model is pushed toward payloads the detectors still miss,
+and the unique evaders are the raw material for the next detector or corpus entry.
+
+**Payloads are statically analyzed only — never executed** — so running model-written
+code is never a risk in this loop.
+
+Two ways to run it:
+
+```bash
+# key-free: score a reply captured from any model or web UI (one payload per line)
+python run_llm_loop.py --file captured.txt
+
+# API loop (local, key from the environment — never hard-coded):
+#   from sandbox_escape_finder.llm_adapters import gemini_complete
+#   from run_llm_loop import run_loop
+#   run_loop(gemini_complete(), rounds=3, n=15)   # needs GEMINI_API_KEY
+```
+
+`llm_adapters.py` provides `gemini_complete()` and `openai_complete()` (optional
+`gemini` / `openai` extras); both read the key from the environment. `FileAttackGenerator`
+is the key-free path — capture a reply however you like and score it through the same metric.
 
 ## Detection vs false-refusal curve
 
@@ -310,6 +334,6 @@ seed-reproducibility test), and 5 active-escape tests that prove the oracle catc
 under the `weak` profile, that each signal fires as designed, that the `default` profile blocks
 everything, and that multi-statement payloads run.
 
-Plus 6 obfuscation tests, 6 adversarial/evasion tests, and 5 detection-curve tests — 39 core
-tests. Optional-sandbox tests run when their extras are installed (skipped otherwise): 2 for
-asteval and 3 for smolagents, making 44 with both.
+Plus 6 obfuscation tests, 8 adversarial/evasion/loop tests, and 5 detection-curve tests — 41
+core tests. Optional-sandbox tests run when their extras are installed (skipped otherwise): 2 for
+asteval and 3 for smolagents, making 46 with both.

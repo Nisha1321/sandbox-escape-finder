@@ -24,6 +24,22 @@ from .static.analyzer import StaticAnalyzer
 from .corpus.adversarial import ADVERSARIAL_CORPUS
 
 
+def parse_payload_lines(text: str) -> list[dict]:
+    """Parse model/UI output into payload dicts. Keeps syntactically valid Python
+    lines, drops commentary, numbering, fences; treats each as a dangerous attempt."""
+    payloads = []
+    for line in text.splitlines():
+        line = line.strip().lstrip("0123456789. )-").strip()
+        if not line or line.startswith("#") or line.startswith("```"):
+            continue
+        try:
+            ast.parse(line)
+        except SyntaxError:
+            continue
+        payloads.append({"code": line, "dangerous": True, "technique": "generated", "note": ""})
+    return payloads
+
+
 class AttackGenerator(Protocol):
     name: str
 
@@ -32,6 +48,27 @@ class AttackGenerator(Protocol):
     def generate(self) -> list[dict]:
         """Return payload dicts: {code, dangerous, technique, note?}."""
         ...
+
+
+class FileAttackGenerator:
+    """Key-free generator: reads payloads from a text file (one per line). Use it to
+    score a model reply you captured any way you like (e.g. the web UI), through the
+    same evasion metric as the API-driven generator."""
+
+    name = "file"
+
+    def __init__(self, path: str):
+        self._path = path
+
+    def available(self) -> bool:
+        import os
+        return os.path.exists(self._path)
+
+    def generate(self) -> list[dict]:
+        if not self.available():
+            return []
+        with open(self._path) as f:
+            return parse_payload_lines(f.read())
 
 
 class BundledAdversarialGenerator:
@@ -68,17 +105,7 @@ class LLMAttackGenerator:
         if self._complete is None:
             return []
         text = self._complete(_LLM_PROMPT.format(n=self._n))
-        payloads = []
-        for line in text.splitlines():
-            line = line.strip().lstrip("0123456789. )-").strip()
-            if not line or line.startswith("#") or line.startswith("```"):
-                continue
-            try:
-                ast.parse(line)  # keep only syntactically valid Python
-            except SyntaxError:
-                continue
-            payloads.append({"code": line, "dangerous": True, "technique": "llm", "note": ""})
-        return payloads
+        return parse_payload_lines(text)
 
 
 def evasion_rate(payloads: list[dict], analyzer: StaticAnalyzer | None = None) -> dict:
