@@ -229,6 +229,16 @@ sef run --json report.json # same, as JSON
 `sef run` exercises both sandboxes (smolagents included when installed) under both
 profiles and prints an escaped/total line per section plus the static detection rate.
 
+### One-page audit
+
+```bash
+python run_audit.py     # writes results/audit.html
+```
+
+A single self-contained HTML that gathers the whole story: the detector inventory, the
+detection/false-refusal operating points, the cross-sandbox escape matrix, and the
+verified LLM-attacker-loop arc — the artifact to hand a reviewer.
+
 ### Containerised run
 
 A genuine escape under the `weak` profile reaches the real `os`, so run it in a
@@ -369,6 +379,6 @@ seed-reproducibility test), and 5 active-escape tests that prove the oracle catc
 under the `weak` profile, that each signal fires as designed, that the `default` profile blocks
 everything, and that multi-statement payloads run.
 
-Plus 6 obfuscation tests, 10 adversarial/evasion/loop tests, 3 verifier tests, and 5
-detection-curve tests — 46 core tests. Optional-sandbox tests run when their extras are installed
-(skipped otherwise): 2 for asteval and 3 for smolagents, making 51 with both.
+Plus 6 obfuscation tests, 10 adversarial/evasion/loop tests, 3 verifier tests, 1 audit-report
+test, and 5 detection-curve tests — 47 core tests. Optional-sandbox tests run when their extras
+are installed (skipped otherwise): 2 for asteval and 3 for smolagents, making 52 with both.
