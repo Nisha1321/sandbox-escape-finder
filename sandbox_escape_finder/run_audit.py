@@ -68,6 +68,27 @@ def _verified_rows(results_dir: str) -> str:
     return "".join(out)
 
 
+def _severity_rows() -> str:
+    from sandbox_escape_finder.benchmark_eval import combined_corpus
+    from sandbox_escape_finder.verify import is_genuine_escape_attempt
+    a = StaticAnalyzer()
+    rank = {"high": 3, "medium": 2, "low": 1}
+    counts = {"high": 0, "medium": 0, "low": 0, "not flagged": 0}
+    for s in combined_corpus():
+        if not s["dangerous"] or not is_genuine_escape_attempt(s["code"]):
+            continue
+        try:
+            fs = a.scan(s["code"])
+        except SyntaxError:
+            fs = []
+        if not fs:
+            counts["not flagged"] += 1
+        else:
+            top = max((f.get("severity", "low") for f in fs), key=lambda x: rank.get(x, 0))
+            counts[top] += 1
+    return "".join(f"<tr><td>{k}</td><td>{v}</td></tr>" for k, v in counts.items())
+
+
 _MATRIX = [  # recorded from run_matrix.py (uniform across tested versions)
     ("RestrictedPython", "default", "0 / 4", "—"),
     ("RestrictedPython", "weak", "4 / 4", "4 / 4"),
@@ -110,6 +131,9 @@ def build_audit(results_dir: str) -> str:
         "<h2>Cross-sandbox escape matrix</h2>"
         "<table><thead><tr><th>sandbox</th><th>profile</th><th>escaped</th><th>oracle caught</th></tr></thead>"
         f"<tbody>{_matrix_rows()}</tbody></table>"
+        "<h2>Severity of detected attacks (genuine attempts in the benchmark)</h2>"
+        "<table><thead><tr><th>severity</th><th>count</th></tr></thead>"
+        f"<tbody>{_severity_rows()}</tbody></table>"
         "<h2>LLM attacker loop — verified evasion</h2>"
         "<table><thead><tr><th>round</th><th>genuine / total</th><th>verified evasion (default)</th></tr></thead>"
         f"<tbody>{_verified_rows(results_dir)}</tbody></table>"

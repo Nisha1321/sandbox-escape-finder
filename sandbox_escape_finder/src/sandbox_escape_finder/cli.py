@@ -38,7 +38,7 @@ def _scan(args) -> int:
         print("no findings")
         return 0
     for f in findings:
-        print(f"line {f['lineno']}: {f['technique']} "
+        print(f"line {f['lineno']}: [{f.get('severity', '?').upper()}] {f['technique']} "
               f"(confidence {f['confidence']}) -- {f['snippet_hint']}")
     return 1  # non-zero exit: something was flagged (useful in CI)
 

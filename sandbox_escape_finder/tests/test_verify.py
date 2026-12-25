@@ -59,3 +59,16 @@ def test_dataflow_detector_catches_var_bound_name():
     assert flagged("n = '__' + 'subclasses' + '__'\ngetattr((), n)")
     # benign variable name -> not flagged (precise, no false positive)
     assert not flagged("n = 'process'\ngetattr(handler, n)")
+
+
+def test_severity_tiers():
+    from sandbox_escape_finder.static.analyzer import StaticAnalyzer
+    from sandbox_escape_finder.severity import classify
+    a = StaticAnalyzer()
+    def sev(code):
+        fs = a.scan(code)
+        return {f["severity"] for f in fs}
+    assert "high" in sev("().__class__.__bases__[0].__subclasses__()")
+    assert "high" in sev("__import__('os')")
+    assert sev("vars(obj)") == {"medium"}
+    assert classify({"technique": "literal_dunder_access", "snippet_hint": "'__mro__'"}) == "high"

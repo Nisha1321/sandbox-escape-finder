@@ -381,7 +381,13 @@ seed-reproducibility test), and 5 active-escape tests that prove the oracle catc
 under the `weak` profile, that each signal fires as designed, that the `default` profile blocks
 everything, and that multi-statement payloads run.
 
-Plus 6 obfuscation tests, 10 adversarial/evasion/loop tests, 5 verifier/dataflow tests, 1
-audit-report test, and 5 detection-curve tests — 49 core tests. Optional-sandbox tests run when
-their extras are installed (skipped otherwise): 2 for asteval and 3 for smolagents, making 54 with
+Plus 6 obfuscation tests, 10 adversarial/evasion/loop tests, 6 verifier/dataflow/severity tests, 1
+audit-report test, and 5 detection-curve tests — 50 core tests. Optional-sandbox tests run when
+their extras are installed (skipped otherwise): 2 for asteval and 3 for smolagents, making 55 with
 both.
+
+Findings carry a `severity` tier (`severity.py`): **high** for gadgets that lead to code
+execution or the class/module graph (`__subclasses__`, `__globals__`, `__reduce__`, `eval`,
+`__import__`, getattr aliasing, dynamic class creation), **medium** for type/namespace info
+(`__class__`, `__dict__`, `globals()`/`vars()`), **low** otherwise. `sef scan` prints the tier and
+the audit shows the mix.

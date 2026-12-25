@@ -55,6 +55,9 @@ class StaticAnalyzer:
                     findings.append(finding.to_dict())
         if self.config.get("dataflow", True):
             findings.extend(self._dataflow_findings(tree, threshold))
+        from ..severity import classify
+        for f in findings:
+            f["severity"] = classify(f)
         return findings
 
     def _dataflow_findings(self, tree: ast.AST, threshold: float) -> list[dict]:
