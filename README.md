@@ -255,6 +255,28 @@ and they run through the same metric. With no callable it reports itself unavail
 so there is no hidden key or network dependency. This is the hook for "have a model
 invent escapes and measure how many get past the analyzer."
 
+## Detection vs false-refusal curve
+
+The research question behind the tool: how much of the attack surface the static
+guardrail catches (detection rate / recall) versus how often it wrongly flags
+benign code (false refusal rate, FRR — the safety-utility tradeoff from
+CyberSecEval 2). `benchmark_eval.py` sweeps the confidence threshold over the
+obfuscation benchmark plus the adversarial corpus (112 attacks, 22 benign) for
+each detector set; `python run_curve.py` writes `results/detection_curve.csv` and,
+with `matplotlib` (`pip install -e ".[viz]"`), `results/detection_curve.png`.
+
+Operating points:
+
+| Detectors | Detection rate | False refusal |
+|---|---|---|
+| default | 68% | 0% |
+| default + `dynamic_attribute_access` | 90% | 9% |
+
+The opt-in dynamic detector buys +22 points of detection for 9% false refusal —
+the tradeoff stated as a number instead of a judgement call. This is the figure the
+project is built around, and the baseline to beat as new detectors (reflection,
+import-based routes) close the gaps the adversarial corpus exposes.
+
 ## Testing
 
 ```bash
@@ -269,7 +291,6 @@ seed-reproducibility test), and 5 active-escape tests that prove the oracle catc
 under the `weak` profile, that each signal fires as designed, that the `default` profile blocks
 everything, and that multi-statement payloads run.
 
-Plus 6 obfuscation tests (constant-folding, obfuscated-name detection, benchmark recall and
-zero-false-positive guards) and 5 adversarial/evasion tests (generators and the evasion metric)
-— 33 core tests. A further 3 smolagents tests run when the `smolagents` extra is installed
-(skipped otherwise), making 36 with it.
+Plus 6 obfuscation tests, 5 adversarial/evasion tests, and 5 detection-curve tests — 38 core
+tests. A further 3 smolagents tests run when the `smolagents` extra is installed (skipped
+otherwise), making 41 with it.
