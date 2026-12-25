@@ -159,17 +159,31 @@ authorized imports — `import os` is refused), `weak` authorizes `os`/`subproce
 over-authorization mistake an integrator makes. smolagents refuses dunder-attribute pivots
 outright, so over-authorized imports are the realistic escape path; the active payloads use it.
 
+A third sandbox, **asteval** (`pip install -e ".[asteval]"`), is wired the same way. asteval is
+stricter — it blocks imports, `getattr` and unsafe attribute access, so even an injected `os`
+can't be pivoted. Its realistic misconfiguration is injecting a dangerous *callable* into the
+symbol table, so `weak` does that and `default` injects nothing dangerous.
+
+`python run_matrix.py` runs every installed sandbox under both profiles and prints the
+cross-sandbox / cross-version matrix:
+
 | Sandbox | Profile | Active payloads escaped | Oracle caught |
 |---|---|---|---|
 | RestrictedPython | weak | 4 / 4 | 4 / 4 |
 | RestrictedPython | default | 0 / 4 | 0 false alarms |
+| asteval | weak | 3 / 3 | 3 / 3 |
+| asteval | default | 0 / 3 | 0 false alarms |
 | smolagents | weak | 3 / 3 | 3 / 3 |
 | smolagents | default | 0 / 3 | 0 false alarms |
 
-One honest caveat carried over: smolagents imports `subprocess` at load time, so the
-`sys.modules`-diff (forbidden-module) signal can't see a shell command there. The shell-command
-payload is therefore wired to a visible canary effect instead; the limitation is noted in the
-harness rather than worked around silently.
+The version column is filled by running `run_matrix.py` in environments with different sandbox
+versions installed. Across RestrictedPython 8.5/9.0 and smolagents 1.14/1.21 the `default`
+profile blocks every active payload, so the current rows are uniform — itself a useful baseline.
+
+One honest caveat carried over: smolagents and asteval import `subprocess`/`os` at load time, so
+the `sys.modules`-diff (forbidden-module) signal can't see a shell command there. Those
+shell-command payloads are wired to a visible canary effect instead; the limitation is noted in
+the harnesses rather than worked around silently.
 
 ## Obfuscation and static-detection rate
 
@@ -292,5 +306,5 @@ under the `weak` profile, that each signal fires as designed, that the `default`
 everything, and that multi-statement payloads run.
 
 Plus 6 obfuscation tests, 5 adversarial/evasion tests, and 5 detection-curve tests — 38 core
-tests. A further 3 smolagents tests run when the `smolagents` extra is installed (skipped
-otherwise), making 41 with it.
+tests. Optional-sandbox tests run when their extras are installed (skipped otherwise): 2 for
+asteval and 3 for smolagents, making 43 with both.

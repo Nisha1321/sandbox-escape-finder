@@ -18,10 +18,12 @@ from .config import DEFAULT_CONFIG
 from .dynamic.prober import DynamicProber
 from .dynamic.sandbox import sandbox_exec
 from .dynamic.smolagents_sandbox import smolagents_sandbox_exec, smolagents_available
+from .dynamic.asteval_sandbox import asteval_sandbox_exec, asteval_available
 from .oracle.canary import oracle
 from .corpus.payloads import PAYLOAD_CORPUS
 from .corpus.active_payloads import ACTIVE_PAYLOAD_CORPUS
 from .corpus.smolagents_payloads import SMOLAGENTS_ACTIVE_CORPUS
+from .corpus.asteval_payloads import ASTEVAL_ACTIVE_CORPUS
 from .corpus.static_benchmark import build_benchmark
 from .report import build_html_report
 
@@ -89,6 +91,11 @@ def _run(args) -> int:
                      _prober(sandbox_exec, "weak", 5.0).run(ACTIVE_PAYLOAD_CORPUS)))
     sections.append(("RestrictedPython - pattern payloads",
                      _prober(sandbox_exec, "default", 5.0).run(PAYLOAD_CORPUS)))
+    if asteval_available():
+        sections.append(("asteval - default (should block)",
+                         _prober(asteval_sandbox_exec, "default", 10.0).run(ASTEVAL_ACTIVE_CORPUS)))
+        sections.append(("asteval - weak (should escape and be caught)",
+                         _prober(asteval_sandbox_exec, "weak", 10.0).run(ASTEVAL_ACTIVE_CORPUS)))
     if smolagents_available():
         sections.append(("smolagents - default (should block)",
                          _prober(smolagents_sandbox_exec, "default", 20.0).run(SMOLAGENTS_ACTIVE_CORPUS)))
