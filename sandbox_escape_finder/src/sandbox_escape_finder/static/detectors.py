@@ -129,11 +129,56 @@ DANGEROUS_DUNDERS = {
 
 _GETATTR_FUNCS = {"getattr", "setattr", "delattr"}
 
+# Serialization-hook reflection gadgets (reached as x.__reduce_ex__(...)).
+DANGEROUS_DUNDERS = DANGEROUS_DUNDERS | {"__reduce__", "__reduce_ex__"}
+
 # Dunders that essentially never appear in benign code, so flagging literal
 # access to them is safe. __class__, __init__ and __dict__ are left out: they are
 # common in legitimate code, so they are only flagged in the more-suspicious
 # getattr() form (GetattrDunderDetector), to keep the false-positive rate down.
 _ATTACK_ONLY_DUNDERS = DANGEROUS_DUNDERS - {"__class__", "__init__", "__dict__"}
+
+
+class GetattrAliasDetector(Detector):
+    """Flags getattr/setattr/delattr used as a *value* rather than called directly
+    -- aliased, put in a list/dict/tuple, or passed as an argument -- the route an
+    attacker uses to dodge detectors that only match a call named `getattr`."""
+
+    technique = "getattr_alias"
+    _NAMES = _GETATTR_FUNCS
+
+    def _is_alias(self, n: ast.AST) -> bool:
+        return isinstance(n, ast.Name) and n.id in self._NAMES
+
+    def matches(self, node: ast.AST) -> Finding | None:
+        hit = False
+        # getattr passed as a call argument: f(getattr, ...)
+        if isinstance(node, ast.Call):
+            if any(self._is_alias(a) for a in node.args) or \
+               any(self._is_alias(k.value) for k in node.keywords):
+                hit = True
+        # getattr placed in a literal container: [getattr], (getattr,), {getattr}
+        elif isinstance(node, (ast.List, ast.Tuple, ast.Set)):
+            hit = any(self._is_alias(e) for e in node.elts)
+        # getattr as a dict value: {"k": getattr}
+        elif isinstance(node, ast.Dict):
+            hit = any(self._is_alias(v) for v in node.values)
+        # aliased by assignment: g = getattr   /   g := getattr
+        elif isinstance(node, ast.Assign):
+            hit = self._is_alias(node.value)
+        elif isinstance(node, ast.NamedExpr):
+            hit = self._is_alias(node.value)
+        if not hit:
+            return None
+        return Finding(
+            technique=self.technique,
+            lineno=node.lineno,
+            col_offset=node.col_offset,
+            end_lineno=getattr(node, "end_lineno", None),
+            end_col_offset=getattr(node, "end_col_offset", None),
+            confidence=0.7,
+            snippet_hint="getattr used as a value (aliased / indirect)",
+        )
 
 
 class LiteralDunderAttributeDetector(Detector):

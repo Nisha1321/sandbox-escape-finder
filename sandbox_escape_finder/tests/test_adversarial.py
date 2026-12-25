@@ -67,6 +67,25 @@ def test_new_detectors_catch_reflection_and_builtins():
     assert not flagged("open('data.txt').read()")
 
 
+def test_getattr_alias_and_reduce_detectors():
+    a = StaticAnalyzer()
+
+    def flagged(code):
+        return len(a.scan(code)) > 0
+
+    # getattr used as a value / aliased / indirect (round-3 gap)
+    assert flagged("(lambda f: f(0, '__class__'))(getattr)")
+    assert flagged("[getattr][0]('', '__class__')")
+    assert flagged("{'read': getattr}['read']([], '__class__')")
+    assert flagged("g = getattr")
+    # serialization-hook reflection
+    assert flagged("().__reduce_ex__(4)")
+    assert flagged("object().__reduce__()")
+    # benign call of getattr is unchanged (not an alias)
+    assert flagged("getattr((), '__class__')")        # still caught as before
+    assert not flagged("sorted(xs, key=len)")          # ordinary value-passing is clean
+
+
 def test_parse_payload_lines_filters_noise(tmp_path):
     text = "1. getattr((), '__class__')\n```\nnot python ((\n# comment\n().__getattribute__('x')\n"
     payloads = parse_payload_lines(text)

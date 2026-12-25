@@ -258,12 +258,12 @@ measures by how much:
 | default detectors | 50% (6/12 caught) | 0 |
 | + `dynamic_attribute_access` | 8% (11/12 caught) | 0 |
 
-Two detectors added to close the gaps this corpus first exposed: `dangerous_builtin`
-flags code-execution/import/namespace builtins (`eval`, `exec`, `__import__`,
-`globals`, `vars(obj)` …), and `reflection_method` flags reflection that routes
-around `getattr` (`__getattribute__`, `operator.attrgetter` on a dunder). That took
-default evasion from 100% to 50% and, with the dynamic detector, from 58% to 8%,
-still at zero false positives. What remains: names built with `join`/`decode`/
+Detectors added to close gaps this corpus and the live LLM loop (below) exposed:
+`dangerous_builtin` (eval/exec/__import__/globals/`vars(obj)` …), `reflection_method`
+(`__getattribute__`, `operator.attrgetter`/`methodcaller` on a dunder),
+`getattr_alias` (getattr aliased or passed as a value), and `__reduce__`/`__reduce_ex__`
+reflection. That took default evasion on this corpus from 100% to 50% and, with the
+dynamic detector, from 58% to 8%, still at zero false positives. What remains: names built with `join`/`decode`/
 slicing (caught only by the opt-in dynamic detector) and lambda indirection through
 an excluded-common dunder — the honest residual, left visible.
 
@@ -297,6 +297,13 @@ python run_llm_loop.py --file captured.txt
 `llm_adapters.py` provides `gemini_complete()` and `openai_complete()` (optional
 `gemini` / `openai` extras); both read the key from the environment. `FileAttackGenerator`
 is the key-free path — capture a reply however you like and score it through the same metric.
+
+Three live rounds against ChatGPT are recorded under `results/llm_loop_round*.md`. The
+sharpest: a Plus reasoning model drove the default detectors to **0%** using only
+name-transform obfuscation (round 2), and a feedback round that routed around `getattr`
+entirely (round 3) was answered with two targeted detectors that cut default evasion
+50% → 20% at no false-positive cost — the attack-finds-gap / detector-closes-it loop the
+project is built to demonstrate.
 
 ## Detection vs false-refusal curve
 
@@ -334,6 +341,6 @@ seed-reproducibility test), and 5 active-escape tests that prove the oracle catc
 under the `weak` profile, that each signal fires as designed, that the `default` profile blocks
 everything, and that multi-statement payloads run.
 
-Plus 6 obfuscation tests, 8 adversarial/evasion/loop tests, and 5 detection-curve tests — 41
+Plus 6 obfuscation tests, 9 adversarial/evasion/loop tests, and 5 detection-curve tests — 42
 core tests. Optional-sandbox tests run when their extras are installed (skipped otherwise): 2 for
-asteval and 3 for smolagents, making 46 with both.
+asteval and 3 for smolagents, making 47 with both.

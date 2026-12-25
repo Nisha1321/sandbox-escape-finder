@@ -1,0 +1,20 @@
+(lambda f: f(0, "__class__"))(getattr)
+[getattr][0]("", "__class__")
+{"read": getattr}["read"]([], "__class__")
+(lambda *ops: ops[0]({}, "__class__"))(getattr)
+__import__("operator").attrgetter("__class__")(())
+__import__("operator").attrgetter("__name__")(int)
+__import__("operator").methodcaller("__getattribute__", "__class__")(0)
+object.__getattribute__([], "__class__")
+type.__getattribute__(int, "__mro__")
+(0).__getattribute__("__class__")
+type(0).__module__
+type(type(0)).__name__
+vars(type("Probe", (), {"__marker__": 1}))["__marker__"]
+(lambda c: [vars(c)[n] for n in dir(c) if n == "__marker__"][0])(type("Probe", (), {"__marker__": 1}))
+vars(type("Probe", (), {"__marker__": 1})).get("__marker__")
+type("Probe", (), {}).__dict__["__module__"]
+().__reduce_ex__(4)
+object().__reduce__()
+type(0).mro()[0].__name__
+__import__("operator").methodcaller("__reduce_ex__", 4)(())
