@@ -72,3 +72,13 @@ def test_severity_tiers():
     assert "high" in sev("__import__('os')")
     assert sev("vars(obj)") == {"medium"}
     assert classify({"technique": "literal_dunder_access", "snippet_hint": "'__mro__'"}) == "high"
+
+
+def test_dataflow_sound_against_reassignment():
+    from sandbox_escape_finder.static.analyzer import StaticAnalyzer
+    a = StaticAnalyzer()
+    def flagged(code): return len(a.scan(code)) > 0
+    # single binding -> resolved and flagged
+    assert flagged("n = '__class__'\ngetattr((), n)")
+    # reassigned name is ambiguous -> conservatively NOT propagated (no false claim)
+    assert not flagged("n = '__class__'\nn = 'safe'\ngetattr((), n)")

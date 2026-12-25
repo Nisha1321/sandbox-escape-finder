@@ -156,24 +156,45 @@ def resolve_const_str(node: ast.AST, env: dict | None = None):
     return v if isinstance(v, str) else None
 
 
+def _assign_counts(tree: ast.AST) -> dict:
+    """How many times each bare Name is assigned (Assign / walrus) anywhere."""
+    counts: dict[str, int] = {}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Assign):
+            for t in node.targets:
+                if isinstance(t, ast.Name):
+                    counts[t.id] = counts.get(t.id, 0) + 1
+        elif isinstance(node, ast.NamedExpr) and isinstance(node.target, ast.Name):
+            counts[node.target.id] = counts.get(node.target.id, 0) + 1
+    return counts
+
+
 def propagate_consts(tree: ast.AST) -> dict:
-    """Walk assignments and build {name: resolved constant string}. A single pass in
-    source order; a name reassigned to something unresolvable is dropped (so we never
-    over-claim). Scope is flattened (good enough for short payloads)."""
+    """Build {name: resolved constant string} from assignments.
+
+    Sound-by-restriction: only names assigned **exactly once** in the whole tree are
+    propagated. A single binding is order- and branch-independent, so this avoids the
+    unsoundness of flattened multi-assignment propagation (a later reassignment, or a
+    branch, changing the value) at the cost of ignoring reassigned names -- the safe
+    direction for a value whose false positives must stay at zero."""
+    counts = _assign_counts(tree)
     env: dict[str, str] = {}
     for node in ast.walk(tree):
         if isinstance(node, ast.Assign) and len(node.targets) == 1 \
                 and isinstance(node.targets[0], ast.Name):
             name = node.targets[0].id
+            if counts.get(name, 0) != 1:
+                continue
             s = resolve_const_str(node.value, env)
             if s is not None:
                 env[name] = s
-            else:
-                env.pop(name, None)
         elif isinstance(node, ast.NamedExpr) and isinstance(node.target, ast.Name):
+            name = node.target.id
+            if counts.get(name, 0) != 1:
+                continue
             s = resolve_const_str(node.value, env)
             if s is not None:
-                env[node.target.id] = s
+                env[name] = s
     return env
 
 
