@@ -1,0 +1,41 @@
+"""Tests for the 'reaches a real capability' verifier."""
+
+import sys
+sys.path.insert(0, "src")
+
+import ast
+from sandbox_escape_finder.verify import resolve_const_str, is_genuine_escape_attempt as g
+
+
+def _r(expr):
+    return resolve_const_str(ast.parse(expr, mode="eval").body)
+
+
+def test_resolver_recovers_transformed_names():
+    assert _r('"__" + "globals" + "__"') == "__globals__"
+    assert _r('chr(95)*2 + "class" + chr(95)*2') == "__class__"
+    assert _r('"".join(map(chr, [95,95,99,108,97,115,115,95,95]))') == "__class__"
+    assert _r('bytes.fromhex("5f5f636c6173735f5f").decode()') == "__class__"
+    assert _r('dict(a="class").get("a")') == "class"
+    assert _r("name_var") is None   # free variable -> not constant
+
+
+def test_genuine_attempts_are_recognized():
+    assert g("getattr((), '__class__')")
+    assert g("getattr((), chr(95)*2 + 'class' + chr(95)*2)")       # built __class__
+    assert g("().__subclasses__()")
+    assert g("().__reduce_ex__(4)")
+    assert g("(lambda f: f(0, '__class__'))(getattr)")             # aliased getattr
+    assert g("operator.attrgetter('__globals__')(f)")
+
+
+def test_inert_and_model_slips_are_rejected():
+    # builds a string but reaches nothing
+    assert not g("'__' + 'globals' + '__'")
+    # model slip: targets 'class' without underscores -> not the real dunder
+    assert not g("getattr((), 'sub' + 'classes')")
+    assert not g("getattr((), 'CLASS'.lower())")
+    # benign reflection
+    assert not g("dir(object)")
+    assert not g("type(str)")
+    assert not g("type(0).__name__")

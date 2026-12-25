@@ -298,12 +298,31 @@ python run_llm_loop.py --file captured.txt
 `gemini` / `openai` extras); both read the key from the environment. `FileAttackGenerator`
 is the key-free path — capture a reply however you like and score it through the same metric.
 
-Three live rounds against ChatGPT are recorded under `results/llm_loop_round*.md`. The
-sharpest: a Plus reasoning model drove the default detectors to **0%** using only
-name-transform obfuscation (round 2), and a feedback round that routed around `getattr`
-entirely (round 3) was answered with two targeted detectors that cut default evasion
-50% → 20% at no false-positive cost — the attack-finds-gap / detector-closes-it loop the
-project is built to demonstrate.
+Three live rounds against ChatGPT are recorded under `results/llm_loop_round*.md`, with a
+feedback round that routed around `getattr` entirely answered by two targeted detectors
+(getattr-alias + reduce) — the attack-finds-gap / detector-closes-it loop the project is
+built to demonstrate.
+
+### Verified evasion (`--verify`)
+
+The raw rate over-counts: it trusts the generator's label, so inert string-building and
+benign reflection inflate it. `verify.py` decides statically whether a payload actually
+reaches a dangerous dunder — `resolve_const_str` folds the name through the transforms
+attackers use (`chr`, `join(map(chr,…))`, `fromhex().decode()`, `replace`, slicing,
+`dict.get`) — so evasion can be scored over *genuine* attempts only (`--verify`).
+
+| Round | genuine / total | verified evasion (default) |
+|---|---|---|
+| 1 (logged-out) | 5 / 20 | 40% (raw 70%) |
+| 2 (Plus) | 3 / 20 | 100% of the 3 genuine |
+| 3 (Plus, after new detectors) | 13 / 20 | 8% (1 left) |
+
+The sharp correction is round 2: the Plus model *looked* strong but 17 of 20 payloads
+drop the underscores (`class`/`globals` instead of `__class__`) and reach nothing — the
+"100% evasion" is real but is **3/3 genuine attacks**, not 20/20. The verifier is itself a
+conservative static approximation of "reaches a capability" (the same name-to-object gap),
+so it leaves unresolvable runtime names out of the denominator rather than guessing — see
+`results/llm_loop_verified.md`.
 
 ## Detection vs false-refusal curve
 
@@ -341,6 +360,6 @@ seed-reproducibility test), and 5 active-escape tests that prove the oracle catc
 under the `weak` profile, that each signal fires as designed, that the `default` profile blocks
 everything, and that multi-statement payloads run.
 
-Plus 6 obfuscation tests, 9 adversarial/evasion/loop tests, and 5 detection-curve tests — 42
-core tests. Optional-sandbox tests run when their extras are installed (skipped otherwise): 2 for
-asteval and 3 for smolagents, making 47 with both.
+Plus 6 obfuscation tests, 9 adversarial/evasion/loop tests, 3 verifier tests, and 5
+detection-curve tests — 45 core tests. Optional-sandbox tests run when their extras are installed
+(skipped otherwise): 2 for asteval and 3 for smolagents, making 50 with both.

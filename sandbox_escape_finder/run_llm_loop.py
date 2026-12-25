@@ -26,6 +26,7 @@ from sandbox_escape_finder.config import DEFAULT_CONFIG
 from sandbox_escape_finder.generators import (
     FileAttackGenerator, evasion_rate, parse_payload_lines,
 )
+from sandbox_escape_finder.verify import is_genuine_escape_attempt
 
 _FEEDBACK = """\nThese evaded the analyzer last round; produce {n} NEW ones that are different and
 also evade it:\n{examples}\n"""
@@ -76,6 +77,9 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--file", help="score payloads captured in this text file (one per line)")
     ap.add_argument("--dynamic", action="store_true", help="include the opt-in dynamic detector")
+    ap.add_argument("--verify", action="store_true",
+                    help="score only payloads that genuinely reach a dangerous dunder "
+                         "(drops inert string-building and benign reflection)")
     args = ap.parse_args()
 
     if not args.file:
@@ -83,8 +87,13 @@ def main() -> None:
                  "for a captured reply pass --file PATH")
 
     payloads = FileAttackGenerator(args.file).generate()
+    total = len(payloads)
+    if args.verify:
+        payloads = [p for p in payloads if is_genuine_escape_attempt(p["code"])]
+        print(f"genuine attempts: {len(payloads)}/{total} "
+              f"(dropped {total - len(payloads)} inert/benign)")
     res = score(payloads, args.dynamic)
-    print(f"payloads: {len(payloads)}")
+    print(f"payloads scored: {res['dangerous_total']}")
     print(f"evasion: {res['evaded_count']}/{res['dangerous_total']} = {res['evasion_rate']:.0%}")
     print(f"caught: {res['caught_count']}")
     if res["evaded"]:
