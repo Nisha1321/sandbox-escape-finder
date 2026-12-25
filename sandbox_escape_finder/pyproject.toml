@@ -15,5 +15,8 @@ dependencies = [
 dev = ["pytest>=7.0"]
 smolagents = ["smolagents>=1.14"]
 
+[project.scripts]
+sef = "sandbox_escape_finder.cli:main"
+
 [tool.setuptools.packages.find]
 where = ["src"]

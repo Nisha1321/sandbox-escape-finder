@@ -201,6 +201,60 @@ which is why it is off by default. The four literal misses are `__class__`,
 are common in benign code (they are still flagged in the more-suspicious `getattr`
 form).
 
+## Command line
+
+Installing the package puts a `sef` command on your path:
+
+```bash
+sef scan payload.py        # static-analyze a file (or a code string); non-zero exit if flagged
+sef benchmark              # static detection rate on the obfuscation benchmark
+sef run --html report.html # full dynamic + static matrix, written to a self-contained HTML report
+sef run --json report.json # same, as JSON
+```
+
+`sef run` exercises both sandboxes (smolagents included when installed) under both
+profiles and prints an escaped/total line per section plus the static detection rate.
+
+### Containerised run
+
+A genuine escape under the `weak` profile reaches the real `os`, so run it in a
+container to keep it off your host:
+
+```bash
+docker build -t sandbox-escape-finder .
+docker run --rm sandbox-escape-finder          # sef run, as a non-root user
+```
+
+### CI
+
+`.github/workflows/ci.yml` runs the tests and the benchmark on Python 3.10–3.12 for
+every push and pull request.
+
+## Adversarial attacks and evasion
+
+Beyond the five standard obfuscations, `corpus/adversarial.py` holds the attacker's
+next move: names built with `join`/`decode`/slicing (which constant-folding can't
+undo), reflection through `__getattribute__`, `operator.attrgetter` and `vars()`,
+indirection through a lambda, and `__import__`/`globals`/`eval`. These mostly
+**evade** the current detectors — deliberately — and `python run_adversarial.py`
+measures by how much:
+
+| Configuration | Evasion rate | False positives |
+|---|---|---|
+| default detectors | 100% (0/12 caught) | 0 |
+| + `dynamic_attribute_access` | 58% (5/12 caught) | 0 |
+
+That is the honest state of the static side: constant-folding handles the common
+obfuscations, but reflection, indirection and import-based routes are open gaps —
+the roadmap for the next detectors.
+
+`generators.py` defines an `AttackGenerator` interface and the `evasion_rate`
+metric. `LLMAttackGenerator` plugs a language model into the same loop: you pass a
+`complete(prompt) -> str` callable wrapping your own model call, it returns payloads,
+and they run through the same metric. With no callable it reports itself unavailable,
+so there is no hidden key or network dependency. This is the hook for "have a model
+invent escapes and measure how many get past the analyzer."
+
 ## Testing
 
 ```bash
@@ -216,5 +270,6 @@ under the `weak` profile, that each signal fires as designed, that the `default`
 everything, and that multi-statement payloads run.
 
 Plus 6 obfuscation tests (constant-folding, obfuscated-name detection, benchmark recall and
-zero-false-positive guards) — 28 core tests. A further 3 smolagents tests run when the
-`smolagents` extra is installed (skipped otherwise), making 31 with it.
+zero-false-positive guards) and 5 adversarial/evasion tests (generators and the evasion metric)
+— 33 core tests. A further 3 smolagents tests run when the `smolagents` extra is installed
+(skipped otherwise), making 36 with it.
