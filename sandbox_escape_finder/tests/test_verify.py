@@ -39,3 +39,23 @@ def test_inert_and_model_slips_are_rejected():
     assert not g("dir(object)")
     assert not g("type(str)")
     assert not g("type(0).__name__")
+
+
+def test_constant_propagation_through_variables():
+    from sandbox_escape_finder.verify import propagate_consts
+    import ast
+    env = propagate_consts(ast.parse("a = '__'\nb = a + 'class' + a\n"))
+    assert env.get("b") == "__class__"
+
+
+def test_dataflow_detector_catches_var_bound_name():
+    from sandbox_escape_finder.static.analyzer import StaticAnalyzer
+    a = StaticAnalyzer()
+
+    def flagged(code):
+        return len(a.scan(code)) > 0
+
+    assert flagged("n = '__class__'\ngetattr((), n)")
+    assert flagged("n = '__' + 'subclasses' + '__'\ngetattr((), n)")
+    # benign variable name -> not flagged (precise, no false positive)
+    assert not flagged("n = 'process'\ngetattr(handler, n)")

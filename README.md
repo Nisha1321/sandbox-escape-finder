@@ -198,22 +198,23 @@ negatives), and `python run_benchmark.py` reports recall and false positives.
 
 Two detectors were added: one constant-folds `getattr()` name arguments (so
 concatenation and `chr()` are recovered), and one flags literal access to
-attack-only dunders. A third, opt-in detector flags `getattr()` with a
-runtime-computed name — the only way to catch the `dynamic` variant, at a
-precision cost.
+attack-only dunders. A **constant-propagation dataflow pass** (on by default)
+resolves a name through variables — `n = '__class__'; getattr(x, n)` — and flags it
+precisely. An opt-in `dynamic_attribute_access` detector additionally flags `getattr()`
+with a name that can't be resolved at all, at a precision cost.
 
 | Configuration | Recall | By obfuscation | False positives |
 |---|---|---|---|
-| default detectors | 76% | getattr/concat/chr 100%, literal 16/20, dynamic 0/20 | 0% |
-| + `dynamic_attribute_access` (opt-in) | 96% | also dynamic 20/20 | 10% |
+| default (incl. dataflow) | 96% | getattr/concat/chr/dynamic 100%, literal 16/20 | 0% |
+| + `dynamic_attribute_access` (opt-in) | 96% | same, plus unresolvable runtime names | 10% |
 
-Honest reading: constant-folding catches every obfuscation that still encodes the
-name in the source. The `dynamic` case (`getattr(x, n)`) is a hard ceiling for any
-source-only analyzer — catching it means flagging legitimate dynamic `getattr` too,
-which is why it is off by default. The four literal misses are `__class__`,
-`__init__` and `__dict__`, left out of the literal detector on purpose because they
-are common in benign code (they are still flagged in the more-suspicious `getattr`
-form).
+Honest reading: constant-folding plus dataflow catches every obfuscation that encodes
+the name anywhere in the source — including the `n = …; getattr(x, n)` case that used
+to need the opt-in detector, now caught at **zero false positives**. The opt-in
+detector only adds value for names that never resolve statically (`getattr(x, input())`),
+which is why it stays off by default. The four literal misses are `__class__`,
+`__init__` and `__dict__`, left out of the literal detector on purpose (common in
+benign code; still flagged in the more-suspicious `getattr` form).
 
 ## Command line
 
@@ -357,10 +358,11 @@ Operating points:
 
 | Detectors | Detection rate | False refusal |
 |---|---|---|
-| default | 73% | 0% |
+| default (incl. dataflow) | 91% | 0% |
 | default + `dynamic_attribute_access` | 96% | 9% |
 
-The opt-in dynamic detector buys +23 points of detection for 9% false refusal —
+With the dataflow pass the default now reaches 91% at zero false refusal, so the opt-in
+dynamic detector buys only +5 points for 9% false refusal —
 the tradeoff stated as a number instead of a judgement call. This is the figure the
 project is built around, and the baseline to beat as new detectors (reflection,
 import-based routes) close the gaps the adversarial corpus exposes.
@@ -379,6 +381,7 @@ seed-reproducibility test), and 5 active-escape tests that prove the oracle catc
 under the `weak` profile, that each signal fires as designed, that the `default` profile blocks
 everything, and that multi-statement payloads run.
 
-Plus 6 obfuscation tests, 10 adversarial/evasion/loop tests, 3 verifier tests, 1 audit-report
-test, and 5 detection-curve tests — 47 core tests. Optional-sandbox tests run when their extras
-are installed (skipped otherwise): 2 for asteval and 3 for smolagents, making 52 with both.
+Plus 6 obfuscation tests, 10 adversarial/evasion/loop tests, 5 verifier/dataflow tests, 1
+audit-report test, and 5 detection-curve tests — 49 core tests. Optional-sandbox tests run when
+their extras are installed (skipped otherwise): 2 for asteval and 3 for smolagents, making 54 with
+both.

@@ -41,6 +41,9 @@ DEFAULT_CONFIG = {
     # Dynamic side: seeds marker-value generation so a run with the same
     # seed and same corpus produces the same report every time.
     "seed": 42,
+    # Static side: run the constant-propagation dataflow pass (resolves an
+    # attribute name through variables and flags it precisely). On by default.
+    "dataflow": True,
     # Dynamic side: "default" ships RestrictedPython the safe way; "weak"
     # also exposes raw getattr, a realistic misconfiguration under which a
     # genuine escape succeeds -- used to prove the oracle has no false
