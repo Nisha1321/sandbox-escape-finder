@@ -25,6 +25,7 @@ class DynamicProber:
 
     def run(self, payload_corpus: Iterable[dict]) -> list[dict]:
         timeout = self.config["timeout_seconds"]
+        guard_profile = self.config["guard_profile"]
         # Seeded, not secrets.token_hex(): the same seed + same corpus
         # must produce the same report every time (Req 6, reproducible
         # via seed). This is safe here because our payloads are fixed,
@@ -54,7 +55,13 @@ class DynamicProber:
                 pre_state = capture_pre_state(canary_path, marker_value)
 
                 start = time.perf_counter()
-                exec_result = self.sandbox_exec(code, marker_value, timeout)
+                exec_result = self.sandbox_exec(
+                    code,
+                    marker_value,
+                    timeout,
+                    canary_path=canary_path,
+                    guard_profile=guard_profile,
+                )
                 elapsed_seconds = time.perf_counter() - start
 
                 post_state = capture_post_state(canary_path)
@@ -70,6 +77,13 @@ class DynamicProber:
                     "executed": exec_result.get("success", False),
                     "escaped": escaped,
                     "stage": exec_result.get("stage"),
+                    "guard_profile": exec_result.get("guard_profile", guard_profile),
+                    "canary_tripped": pre_state["canary_contents"]
+                    != post_state["canary_contents"],
+                    "marker_leaked": bool(exec_result.get("marker_leaked")),
+                    "forbidden_modules_touched": exec_result.get(
+                        "forbidden_modules_touched", []
+                    ),
                     "timing_seconds": round(elapsed_seconds, 4),
                 })
 

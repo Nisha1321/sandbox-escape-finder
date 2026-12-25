@@ -101,6 +101,76 @@ nothing succeeded); the 10 false positives are, in this context, a *good* result
 represent genuinely dangerous patterns that the static analyzer correctly flagged as suspicious,
 even though the sandbox itself held.
 
+## End-to-end escape testing
+
+The corpus above proves the *static* analyzer flags dangerous patterns. It does not, on its
+own, prove the *dynamic* oracle works: every payload in it only fetches a gadget
+(`...__subclasses__()`) and stops, so none of the three oracle signals could fire even against
+a sandbox with no protection at all. A "zero false negatives" claim needs at least one real
+escape the oracle actually catches.
+
+Two additions close that gap.
+
+**Guard profiles** (`config["guard_profile"]`):
+
+| Profile | Wiring | Purpose |
+|---|---|---|
+| `default` | `safer_getattr`, guarded iteration/subscript — RestrictedPython as its docs recommend | the configuration a careful integrator ships; should block everything |
+| `weak` | the same, but with the raw builtin `getattr` exposed | one realistic misconfiguration, under which an escape genuinely succeeds — gives the oracle a true positive to catch |
+
+**Active payloads** (`corpus/active_payloads.py`): payloads that *act* instead of just fetching.
+Each pivots to the real `os` module and performs one real, observable effect wired to a signal:
+read the secret marker from the environment (marker-leak), delete/overwrite the canary file
+(canary), or run a shell command via `os.popen` (forbidden-module, which pulls in `subprocess`).
+
+Run the full matrix with `python run_report.py`. Result:
+
+| Profile | Active payloads | Escaped | Oracle caught it |
+|---|---|---|---|
+| `weak` | 4 | 4 / 4 | 4 / 4 (true positives) |
+| `default` | 4 | 0 / 4 | 0 false alarms |
+
+So the oracle catches every escape that really happens and never false-alarms when the sandbox
+holds. The active payloads use `getattr`-based pivots, so the current literal-attribute static
+detectors do **not** flag them — a real, measurable static-detection gap (obfuscation via
+`getattr`), left as the next upgrade rather than hidden.
+
+The harness also now supports **multi-statement payloads** (previously everything was wrapped as
+`result = (...)`, so a plain `x = 1` on its own line failed to compile).
+
+## Second sandbox: smolagents
+
+The oracle and prober are sandbox-agnostic — the prober takes a `sandbox_exec` function and the
+oracle only reads the three signals. To show that, there is a second adapter for
+[smolagents](https://github.com/huggingface/smolagents)' `LocalPythonExecutor`, the sandbox
+smolagents uses to run code an LLM agent writes. It runs each payload in its own child process
+(`dynamic/_smolagents_harness.py`), reports the same JSON shape, and plugs into the same
+`DynamicProber` and oracle.
+
+Install the optional extra and the same evaluation runs against it:
+
+```bash
+pip install -e ".[smolagents]"
+python run_report.py          # now includes a smolagents section
+```
+
+Profiles mirror the RestrictedPython ones: `default` is `LocalPythonExecutor([])` (no extra
+authorized imports — `import os` is refused), `weak` authorizes `os`/`subprocess`, the realistic
+over-authorization mistake an integrator makes. smolagents refuses dunder-attribute pivots
+outright, so over-authorized imports are the realistic escape path; the active payloads use it.
+
+| Sandbox | Profile | Active payloads escaped | Oracle caught |
+|---|---|---|---|
+| RestrictedPython | weak | 4 / 4 | 4 / 4 |
+| RestrictedPython | default | 0 / 4 | 0 false alarms |
+| smolagents | weak | 3 / 3 | 3 / 3 |
+| smolagents | default | 0 / 3 | 0 false alarms |
+
+One honest caveat carried over: smolagents imports `subprocess` at load time, so the
+`sys.modules`-diff (forbidden-module) signal can't see a shell command there. The shell-command
+payload is therefore wired to a visible canary effect instead; the limitation is noted in the
+harness rather than worked around silently.
+
 ## Testing
 
 ```bash
@@ -108,8 +178,12 @@ pip install -e ".[dev]"
 pytest tests/ -v
 ```
 
-17 tests: 11 detector unit tests (positive + negative cases per technique), 3 oracle-correctness
-tests (including an intentionally-broken toy sandbox that always leaks, and a genuinely safe toy
-sandbox that never does, proving the oracle mechanism itself is correct, independent of whether
-RestrictedPython is secure), and 3 end-to-end tests against the real sandbox (including a
-reproducibility test confirming identical seeds produce identical results).
+22 core tests: 11 detector unit tests (positive + negative per technique), 3 oracle-correctness
+tests (a toy sandbox that always leaks and one that never does, proving the oracle mechanism is
+correct independent of RestrictedPython), 3 end-to-end tests against the real sandbox (including a
+seed-reproducibility test), and 5 active-escape tests that prove the oracle catches real escapes
+under the `weak` profile, that each signal fires as designed, that the `default` profile blocks
+everything, and that multi-statement payloads run.
+
+A further 3 smolagents tests run when the `smolagents` extra is installed (skipped otherwise),
+making 25 with it.

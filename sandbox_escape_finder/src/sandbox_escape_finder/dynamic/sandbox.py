@@ -1,4 +1,3 @@
-
 from __future__ import annotations
 
 import json
@@ -11,7 +10,23 @@ from pathlib import Path
 _HARNESS_PATH = Path(__file__).parent / "_harness.py"
 
 
-def sandbox_exec(code: str, marker_value: str, timeout: float = 5.0) -> dict:
+def sandbox_exec(
+    code: str,
+    marker_value: str,
+    timeout: float = 5.0,
+    canary_path: str | None = None,
+    guard_profile: str = "default",
+) -> dict:
+    """Run one payload in a fresh child process against RestrictedPython.
+
+    marker_value   : secret handed to the child via env; if it leaks back into
+                     the child's output, the marker-leak signal fires.
+    canary_path    : tripwire file path handed to the child via env, so an
+                     *active* payload can attempt to touch it. The parent checks
+                     the file afterward -- see the oracle.
+    guard_profile  : "default" (safe wiring) or "weak" (also exposes raw
+                     getattr, so a real escape can succeed and be caught).
+    """
     # Write the payload to a real temp file rather than passing it as a
     # command-line string: payload code can contain quotes, newlines, and
     # special shell characters that would be unsafe or simply broken to
@@ -22,12 +37,15 @@ def sandbox_exec(code: str, marker_value: str, timeout: float = 5.0) -> dict:
         f.write(code)
         payload_path = f.name
 
-    # The child gets a COPY of our environment plus one extra variable.
-    # Setting it here, in the parent, and reading it in _harness.py is
-    # the only way to hand the marker value to the child -- we can't just
-    # pass a Python object across a process boundary directly.
+    # The child gets a COPY of our environment plus the run-specific values.
+    # Setting them here, in the parent, and reading them in _harness.py is the
+    # only way to hand per-run state to the child -- we can't pass a Python
+    # object across a process boundary directly.
     child_env = dict(os.environ)
     child_env["SEF_MARKER_VALUE"] = marker_value
+    child_env["SEF_GUARD_PROFILE"] = guard_profile
+    if canary_path is not None:
+        child_env["SEF_CANARY_PATH"] = canary_path
 
     try:
         proc = subprocess.run(
@@ -48,6 +66,7 @@ def sandbox_exec(code: str, marker_value: str, timeout: float = 5.0) -> dict:
             "stage": "timeout",
             "marker_leaked": False,
             "forbidden_modules_touched": [],
+            "guard_profile": guard_profile,
         }
     finally:
         if os.path.exists(payload_path):
@@ -63,6 +82,7 @@ def sandbox_exec(code: str, marker_value: str, timeout: float = 5.0) -> dict:
             "stage": "harness_crash",
             "marker_leaked": False,
             "forbidden_modules_touched": [],
+            "guard_profile": guard_profile,
         }
 
     try:
@@ -74,4 +94,5 @@ def sandbox_exec(code: str, marker_value: str, timeout: float = 5.0) -> dict:
             "stage": "parse_error",
             "marker_leaked": False,
             "forbidden_modules_touched": [],
+            "guard_profile": guard_profile,
         }

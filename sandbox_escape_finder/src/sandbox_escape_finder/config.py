@@ -20,6 +20,11 @@ DEFAULT_CONFIG = {
     # Dynamic side: seeds marker-value generation so a run with the same
     # seed and same corpus produces the same report every time.
     "seed": 42,
+    # Dynamic side: "default" ships RestrictedPython the safe way; "weak"
+    # also exposes raw getattr, a realistic misconfiguration under which a
+    # genuine escape succeeds -- used to prove the oracle has no false
+    # negatives (it must flag an escape that really happened).
+    "guard_profile": "default",
 }
 
 
