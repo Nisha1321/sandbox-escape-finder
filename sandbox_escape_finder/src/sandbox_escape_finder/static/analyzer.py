@@ -13,6 +13,8 @@ from .detectors import (
     GetattrDunderDetector,
     DynamicAttributeDetector,
     LiteralDunderAttributeDetector,
+    DangerousBuiltinDetector,
+    ReflectionMethodDetector,
 )
 from ..config import validate_config
 
@@ -25,6 +27,8 @@ _ALL_DETECTORS = {
     "getattr_dunder_access": GetattrDunderDetector,
     "dynamic_attribute_access": DynamicAttributeDetector,
     "literal_dunder_access": LiteralDunderAttributeDetector,
+    "dangerous_builtin": DangerousBuiltinDetector,
+    "reflection_method": ReflectionMethodDetector,
 }
 
 

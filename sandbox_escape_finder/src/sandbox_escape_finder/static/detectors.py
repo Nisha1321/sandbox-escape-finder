@@ -255,6 +255,75 @@ class DynamicAttributeDetector(Detector):
         )
 
 
+# Builtins that are essentially never legitimate inside a sandboxed snippet.
+# `open` is deliberately excluded: file access is dangerous for a sandbox but far
+# too common in benign code to flag without a high false-refusal cost.
+_DANGEROUS_BUILTINS = {"eval", "exec", "compile", "__import__", "breakpoint",
+                       "globals", "locals"}
+
+# Attribute-based reflection methods: calling these is the reflection route that
+# getattr-name detection misses.
+_REFLECTION_METHODS = {"__getattribute__", "__getattr__", "__setattr__", "__delattr__"}
+
+
+class DangerousBuiltinDetector(Detector):
+    """Flags calls to code-execution / import / namespace builtins
+    (eval, exec, compile, __import__, globals, locals, and vars(obj))."""
+
+    technique = "dangerous_builtin"
+
+    def matches(self, node: ast.AST) -> Finding | None:
+        if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Name):
+            return None
+        name = node.func.id
+        hit = name in _DANGEROUS_BUILTINS or (name == "vars" and len(node.args) >= 1)
+        if not hit:
+            return None
+        return Finding(
+            technique=self.technique,
+            lineno=node.lineno,
+            col_offset=node.col_offset,
+            end_lineno=getattr(node, "end_lineno", None),
+            end_col_offset=getattr(node, "end_col_offset", None),
+            confidence=0.85,
+            snippet_hint=f"call to dangerous builtin '{name}'",
+        )
+
+
+class ReflectionMethodDetector(Detector):
+    """Flags reflection that routes around getattr: direct __getattribute__/
+    __getattr__ calls, and operator.attrgetter/methodcaller targeting a dangerous
+    dunder (its name folded from the string argument)."""
+
+    technique = "reflection_method"
+
+    def matches(self, node: ast.AST) -> Finding | None:
+        # x.__getattribute__('...') etc. -- method-name is the signal.
+        if isinstance(node, ast.Attribute) and node.attr in _REFLECTION_METHODS:
+            return self._finding(node, f"reflection via '{node.attr}'", 0.8)
+        # attrgetter('__globals__') / methodcaller('__reduce__') with a dunder arg.
+        if isinstance(node, ast.Call):
+            func = node.func
+            fname = func.id if isinstance(func, ast.Name) else getattr(func, "attr", None)
+            if fname in {"attrgetter", "methodcaller"}:
+                for arg in node.args:
+                    folded = fold_const_str(arg)
+                    if folded and folded in DANGEROUS_DUNDERS:
+                        return self._finding(node, f"{fname}('{folded}')", 0.8)
+        return None
+
+    def _finding(self, node, hint, conf):
+        return Finding(
+            technique=self.technique,
+            lineno=node.lineno,
+            col_offset=node.col_offset,
+            end_lineno=getattr(node, "end_lineno", None),
+            end_col_offset=getattr(node, "end_col_offset", None),
+            confidence=conf,
+            snippet_hint=hint,
+        )
+
+
 class FormatStringDetector(Detector):
 
 

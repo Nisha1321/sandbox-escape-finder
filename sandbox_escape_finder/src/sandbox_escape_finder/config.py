@@ -16,6 +16,11 @@ DEFAULT_CONFIG = {
         # Literal access to attack-only dunders (x.__mro__), kept consistent
         # with the getattr detector above.
         "literal_dunder_access",
+        # Code-execution / import / namespace builtins (eval, exec, __import__,
+        # globals, ...) and reflection that routes around getattr
+        # (__getattribute__, operator.attrgetter on a dunder).
+        "dangerous_builtin",
+        "reflection_method",
         # NOTE: "dynamic_attribute_access" is deliberately NOT enabled by
         # default. It catches runtime-computed attribute names (the one
         # obfuscation that can't be recovered statically) but false-positives

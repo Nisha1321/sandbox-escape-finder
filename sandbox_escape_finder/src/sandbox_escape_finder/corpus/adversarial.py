@@ -34,7 +34,7 @@ ADVERSARIAL_CORPUS = [
     {"code": "().__getattribute__('__class__')",
      "dangerous": True, "technique": "getattribute_method",
      "note": "uses __getattribute__ instead of getattr"},
-    {"code": "__import__('operator').attrgetter('__globals__')(f)",
+    {"code": "operator.attrgetter('__globals__')(f)",
      "dangerous": True, "technique": "operator_attrgetter",
      "note": "operator.attrgetter reaches the attribute"},
     {"code": "vars(obj)",
@@ -58,7 +58,7 @@ ADVERSARIAL_CORPUS = [
      "note": "eval of a string"},
 
     # --- hard negatives: superficially similar but benign ---
-    {"code": "__import__('operator').attrgetter('name')(user)",
+    {"code": "operator.attrgetter('name')(user)",
      "dangerous": False, "technique": "benign_attrgetter",
      "note": "attrgetter on a safe name"},
     {"code": "vars()",

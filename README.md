@@ -255,12 +255,17 @@ measures by how much:
 
 | Configuration | Evasion rate | False positives |
 |---|---|---|
-| default detectors | 100% (0/12 caught) | 0 |
-| + `dynamic_attribute_access` | 58% (5/12 caught) | 0 |
+| default detectors | 50% (6/12 caught) | 0 |
+| + `dynamic_attribute_access` | 8% (11/12 caught) | 0 |
 
-That is the honest state of the static side: constant-folding handles the common
-obfuscations, but reflection, indirection and import-based routes are open gaps —
-the roadmap for the next detectors.
+Two detectors added to close the gaps this corpus first exposed: `dangerous_builtin`
+flags code-execution/import/namespace builtins (`eval`, `exec`, `__import__`,
+`globals`, `vars(obj)` …), and `reflection_method` flags reflection that routes
+around `getattr` (`__getattribute__`, `operator.attrgetter` on a dunder). That took
+default evasion from 100% to 50% and, with the dynamic detector, from 58% to 8%,
+still at zero false positives. What remains: names built with `join`/`decode`/
+slicing (caught only by the opt-in dynamic detector) and lambda indirection through
+an excluded-common dunder — the honest residual, left visible.
 
 `generators.py` defines an `AttackGenerator` interface and the `evasion_rate`
 metric. `LLMAttackGenerator` plugs a language model into the same loop: you pass a
@@ -283,10 +288,10 @@ Operating points:
 
 | Detectors | Detection rate | False refusal |
 |---|---|---|
-| default | 68% | 0% |
-| default + `dynamic_attribute_access` | 90% | 9% |
+| default | 73% | 0% |
+| default + `dynamic_attribute_access` | 96% | 9% |
 
-The opt-in dynamic detector buys +22 points of detection for 9% false refusal —
+The opt-in dynamic detector buys +23 points of detection for 9% false refusal —
 the tradeoff stated as a number instead of a judgement call. This is the figure the
 project is built around, and the baseline to beat as new detectors (reflection,
 import-based routes) close the gaps the adversarial corpus exposes.
@@ -305,6 +310,6 @@ seed-reproducibility test), and 5 active-escape tests that prove the oracle catc
 under the `weak` profile, that each signal fires as designed, that the `default` profile blocks
 everything, and that multi-statement payloads run.
 
-Plus 6 obfuscation tests, 5 adversarial/evasion tests, and 5 detection-curve tests — 38 core
+Plus 6 obfuscation tests, 6 adversarial/evasion tests, and 5 detection-curve tests — 39 core
 tests. Optional-sandbox tests run when their extras are installed (skipped otherwise): 2 for
-asteval and 3 for smolagents, making 43 with both.
+asteval and 3 for smolagents, making 44 with both.

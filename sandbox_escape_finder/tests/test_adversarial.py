@@ -27,12 +27,13 @@ def test_bundled_generator_produces_payloads():
     assert any(not p["dangerous"] for p in payloads)
 
 
-def test_adversarial_corpus_evades_default_detectors():
-    """The point of the corpus: these harder obfuscations slip past the default
-    detectors, so evasion is high and there's headroom to improve."""
+def test_adversarial_corpus_has_residual_evasion_and_no_false_positives():
+    """Some harder obfuscations still slip past the default detectors (headroom
+    remains), and the detectors don't false-positive on the benign hard negatives."""
     payloads = BundledAdversarialGenerator().generate()
     r = evasion_rate(payloads, StaticAnalyzer())
-    assert r["evasion_rate"] > 0.5
+    assert r["evaded_count"] > 0           # still a real gap to close
+    assert r["caught_count"] > 0           # but the new detectors catch a chunk
     assert r["false_positive_count"] == 0
 
 
@@ -42,6 +43,26 @@ def test_dynamic_detector_lowers_evasion():
     stronger = evasion_rate(payloads, _dynamic_analyzer())
     assert stronger["evaded_count"] < default["evaded_count"]
     assert stronger["false_positive_count"] == 0
+
+
+def test_new_detectors_catch_reflection_and_builtins():
+    a = StaticAnalyzer()
+
+    def flagged(code):
+        return len(a.scan(code)) > 0
+
+    # dangerous builtins
+    assert flagged("__import__('os')")
+    assert flagged("eval(\"__import__('os')\")")
+    assert flagged("globals()")
+    assert flagged("vars(obj)")
+    # reflection routes
+    assert flagged("().__getattribute__('__class__')")
+    assert flagged("operator.attrgetter('__globals__')(f)")
+    # benign look-alikes stay clean
+    assert not flagged("vars()")
+    assert not flagged("operator.attrgetter('name')(user)")
+    assert not flagged("open('data.txt').read()")
 
 
 def test_llm_generator_unavailable_without_callable():
