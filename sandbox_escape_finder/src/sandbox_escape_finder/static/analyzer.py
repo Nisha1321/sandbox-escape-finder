@@ -16,6 +16,7 @@ from .detectors import (
     DangerousBuiltinDetector,
     ReflectionMethodDetector,
     GetattrAliasDetector,
+    MetaclassReflectionDetector,
 )
 from ..config import validate_config
 
@@ -31,6 +32,7 @@ _ALL_DETECTORS = {
     "dangerous_builtin": DangerousBuiltinDetector,
     "reflection_method": ReflectionMethodDetector,
     "getattr_alias": GetattrAliasDetector,
+    "metaclass_reflection": MetaclassReflectionDetector,
 }
 
 

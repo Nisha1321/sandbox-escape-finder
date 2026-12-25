@@ -23,6 +23,8 @@ DEFAULT_CONFIG = {
         "reflection_method",
         # getattr aliased / passed as a value (indirection around a direct call).
         "getattr_alias",
+        # dynamic class creation type(n,b,d) and .mro() walking.
+        "metaclass_reflection",
         # NOTE: "dynamic_attribute_access" is deliberately NOT enabled by
         # default. It catches runtime-computed attribute names (the one
         # obfuscation that can't be recovered statically) but false-positives

@@ -86,6 +86,19 @@ def test_getattr_alias_and_reduce_detectors():
     assert not flagged("sorted(xs, key=len)")          # ordinary value-passing is clean
 
 
+def test_metaclass_reflection_detector():
+    a = StaticAnalyzer()
+
+    def flagged(code):
+        return len(a.scan(code)) > 0
+
+    assert flagged("type('Probe', (), {})")                 # 3-arg dynamic class creation
+    assert flagged("type('P', (), {}).__dict__['__module__']")
+    assert flagged("cls.mro()")                              # MRO walk
+    assert not flagged("type(x)")                            # 1-arg type() is benign
+    assert not flagged("isinstance(x, int)")
+
+
 def test_parse_payload_lines_filters_noise(tmp_path):
     text = "1. getattr((), '__class__')\n```\nnot python ((\n# comment\n().__getattribute__('x')\n"
     payloads = parse_payload_lines(text)

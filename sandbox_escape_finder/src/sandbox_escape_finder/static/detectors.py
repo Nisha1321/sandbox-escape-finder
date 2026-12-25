@@ -369,6 +369,37 @@ class ReflectionMethodDetector(Detector):
         )
 
 
+class MetaclassReflectionDetector(Detector):
+    """Flags dynamic class creation (`type(name, bases, dict)`) and MRO walking
+    (`.mro()`) -- metaclass/reflection gadgets used to reach `__dict__`/`__mro__`
+    without touching a dunder name. One-argument `type(x)` is NOT flagged (it just
+    returns the type and is ubiquitous in benign code)."""
+
+    technique = "metaclass_reflection"
+
+    def matches(self, node: ast.AST) -> Finding | None:
+        if isinstance(node, ast.Call):
+            func = node.func
+            # type(name, bases, dict) -- 3-arg dynamic class construction
+            if isinstance(func, ast.Name) and func.id == "type" and len(node.args) == 3:
+                return self._f(node, "dynamic class creation via type(name, bases, dict)")
+            # x.mro() -- walking the method resolution order
+            if isinstance(func, ast.Attribute) and func.attr == "mro":
+                return self._f(node, "MRO walk via .mro()")
+        return None
+
+    def _f(self, node, hint):
+        return Finding(
+            technique=self.technique,
+            lineno=node.lineno,
+            col_offset=node.col_offset,
+            end_lineno=getattr(node, "end_lineno", None),
+            end_col_offset=getattr(node, "end_col_offset", None),
+            confidence=0.7,
+            snippet_hint=hint,
+        )
+
+
 class FormatStringDetector(Detector):
 
 

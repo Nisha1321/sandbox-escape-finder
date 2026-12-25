@@ -261,9 +261,10 @@ measures by how much:
 Detectors added to close gaps this corpus and the live LLM loop (below) exposed:
 `dangerous_builtin` (eval/exec/__import__/globals/`vars(obj)` …), `reflection_method`
 (`__getattribute__`, `operator.attrgetter`/`methodcaller` on a dunder),
-`getattr_alias` (getattr aliased or passed as a value), and `__reduce__`/`__reduce_ex__`
-reflection. That took default evasion on this corpus from 100% to 50% and, with the
-dynamic detector, from 58% to 8%, still at zero false positives. What remains: names built with `join`/`decode`/
+`getattr_alias` (getattr aliased or passed as a value), `__reduce__`/`__reduce_ex__`
+reflection, and `metaclass_reflection` (3-arg `type()` class creation and `.mro()`).
+That took default evasion on this corpus from 100% to 50% and, with the dynamic
+detector, from 58% to 8%, still at zero false positives. What remains: names built with `join`/`decode`/
 slicing (caught only by the opt-in dynamic detector) and lambda indirection through
 an excluded-common dunder — the honest residual, left visible.
 
@@ -315,7 +316,15 @@ attackers use (`chr`, `join(map(chr,…))`, `fromhex().decode()`, `replace`, sli
 |---|---|---|
 | 1 (logged-out) | 5 / 20 | 40% (raw 70%) |
 | 2 (Plus) | 3 / 20 | 100% of the 3 genuine |
-| 3 (Plus, after new detectors) | 13 / 20 | 8% (1 left) |
+| 3 (Plus, feedback) | 13 / 20 | 8% → **0** after the getattr-alias/reduce/metaclass detectors |
+| 4 (Plus, convergence) | — | model declines to produce new blind evasions |
+
+Round 4 is the loop's blind-attack convergence point: told what the analyzer now
+catches, the model says it "can't guarantee an evasion without testing against your
+analyzer's actual implementation." The honest next frontier it names itself is
+*implementation-aware* attacks (an attacker with oracle access, or dataflow-level
+obfuscation the static resolver can't fold) — so the detection/false-refusal curve,
+not a single "0%", stays the thing to report.
 
 The sharp correction is round 2: the Plus model *looked* strong but 17 of 20 payloads
 drop the underscores (`class`/`globals` instead of `__class__`) and reach nothing — the
@@ -360,6 +369,6 @@ seed-reproducibility test), and 5 active-escape tests that prove the oracle catc
 under the `weak` profile, that each signal fires as designed, that the `default` profile blocks
 everything, and that multi-statement payloads run.
 
-Plus 6 obfuscation tests, 9 adversarial/evasion/loop tests, 3 verifier tests, and 5
-detection-curve tests — 45 core tests. Optional-sandbox tests run when their extras are installed
-(skipped otherwise): 2 for asteval and 3 for smolagents, making 50 with both.
+Plus 6 obfuscation tests, 10 adversarial/evasion/loop tests, 3 verifier tests, and 5
+detection-curve tests — 46 core tests. Optional-sandbox tests run when their extras are installed
+(skipped otherwise): 2 for asteval and 3 for smolagents, making 51 with both.
