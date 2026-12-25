@@ -306,6 +306,20 @@ python run_llm_loop.py --file captured.txt
 #   run_loop(gemini_complete(), rounds=3, n=15)   # needs GEMINI_API_KEY
 ```
 
+### Automated white-box attacker
+
+`run_adaptive.py` is the white-box counterpart to the LLM loop: a local search with the
+analyzer as an oracle (`adaptive.py`). It composes name encodings (concat, `chr`,
+`join(map(chr))`, `fromhex`, reversal) with access shapes (direct/aliased `getattr`,
+indirection, `attrgetter`, literal attribute) across several receivers and dangerous
+dunders, and reports candidates that genuinely reach a dunder yet evade detection — the
+"implementation-aware" threat the model itself named.
+
+Its first run found **84 of 420** verifier-confirmed attacks evading, exposing a real
+gap: the detector's name folder was weaker than the verifier's resolver. Unifying both
+on one shared resolver (`constfold.py`) dropped evasion to **4 of 420**, all literal
+`<obj>.__class__` — the documented `__class__` exclusion. See `results/adaptive_search.md`.
+
 `llm_adapters.py` provides `gemini_complete()` and `openai_complete()` (optional
 `gemini` / `openai` extras); both read the key from the environment. `FileAttackGenerator`
 is the key-free path — capture a reply however you like and score it through the same metric.
@@ -358,11 +372,11 @@ Operating points:
 
 | Detectors | Detection rate | False refusal |
 |---|---|---|
-| default (incl. dataflow) | 91% | 0% |
+| default (incl. dataflow) | 95% | 0% |
 | default + `dynamic_attribute_access` | 96% | 9% |
 
-With the dataflow pass the default now reaches 91% at zero false refusal, so the opt-in
-dynamic detector buys only +5 points for 9% false refusal —
+With the dataflow pass and the unified resolver the default now reaches 95% at zero
+false refusal, so the opt-in dynamic detector buys only +1 point for 9% false refusal —
 the tradeoff stated as a number instead of a judgement call. This is the figure the
 project is built around, and the baseline to beat as new detectors (reflection,
 import-based routes) close the gaps the adversarial corpus exposes.
@@ -381,10 +395,10 @@ seed-reproducibility test), and 5 active-escape tests that prove the oracle catc
 under the `weak` profile, that each signal fires as designed, that the `default` profile blocks
 everything, and that multi-statement payloads run.
 
-Plus 6 obfuscation tests, 10 adversarial/evasion/loop tests, 6 verifier/dataflow/severity tests, 1
-audit-report test, and 5 detection-curve tests — 50 core tests. Optional-sandbox tests run when
-their extras are installed (skipped otherwise): 2 for asteval and 3 for smolagents, making 55 with
-both.
+Plus 6 obfuscation tests, 10 adversarial/evasion/loop tests, 6 verifier/dataflow/severity tests, 2
+adaptive-attacker tests, 1 audit-report test, and 5 detection-curve tests — 52 core tests.
+Optional-sandbox tests run when their extras are installed (skipped otherwise): 2 for asteval and 3
+for smolagents, making 57 with both.
 
 Findings carry a `severity` tier (`severity.py`): **high** for gadgets that lead to code
 execution or the class/module graph (`__subclasses__`, `__globals__`, `__reduce__`, `eval`,

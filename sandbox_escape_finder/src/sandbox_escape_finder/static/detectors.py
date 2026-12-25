@@ -206,36 +206,14 @@ class LiteralDunderAttributeDetector(Detector):
         )
 
 
-def fold_const_str(node: ast.AST) -> str | None:
-    """Recover a string value from source if it is built only from constants.
+# The richer shared resolver (concat, chr, join(map(chr)), fromhex, replace,
+# translate, slicing, dict.get, %%) -- kept in a leaf module so detectors and the
+# verifier fold identically. fold_const_str is its back-compat name here.
+from ..constfold import resolve_const_str as _resolve
 
-    Handles the string literal itself, ``'a' + 'b'`` concatenation, and
-    ``chr(95) + ...`` character-code building -- the three ways an attacker hides
-    an attribute name while still encoding it in the source. Returns None when the
-    value depends on anything resolved at runtime (a variable, a call we can't
-    fold), i.e. when it is genuinely not statically recoverable.
-    """
-    if isinstance(node, ast.Constant) and isinstance(node.value, str):
-        return node.value
-    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
-        left = fold_const_str(node.left)
-        right = fold_const_str(node.right)
-        if left is not None and right is not None:
-            return left + right
-        return None
-    if (
-        isinstance(node, ast.Call)
-        and isinstance(node.func, ast.Name)
-        and node.func.id == "chr"
-        and len(node.args) == 1
-        and isinstance(node.args[0], ast.Constant)
-        and isinstance(node.args[0].value, int)
-    ):
-        try:
-            return chr(node.args[0].value)
-        except (ValueError, OverflowError):
-            return None
-    return None
+
+def fold_const_str(node: ast.AST):
+    return _resolve(node)
 
 
 def _getattr_name_arg(node: ast.AST) -> ast.AST | None:
