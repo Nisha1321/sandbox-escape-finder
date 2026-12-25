@@ -9,6 +9,18 @@ DEFAULT_CONFIG = {
         "builtins_restoration",
         "frame_introspection",
         "format_string_attribute_access",
+        # Recovers obfuscated getattr() names (concat / chr); on by default
+        # because it folds constants and so adds detections without false
+        # positives on the benchmark.
+        "getattr_dunder_access",
+        # Literal access to attack-only dunders (x.__mro__), kept consistent
+        # with the getattr detector above.
+        "literal_dunder_access",
+        # NOTE: "dynamic_attribute_access" is deliberately NOT enabled by
+        # default. It catches runtime-computed attribute names (the one
+        # obfuscation that can't be recovered statically) but false-positives
+        # on legitimate dynamic getattr(). Enable it explicitly to trade
+        # precision for recall; the benchmark reports both settings.
     ],
     # Static side: findings below this confidence are dropped from
     # results. Default 0.0 means "show everything" -- our lowest

@@ -171,6 +171,36 @@ One honest caveat carried over: smolagents imports `subprocess` at load time, so
 payload is therefore wired to a visible canary effect instead; the limitation is noted in the
 harness rather than worked around silently.
 
+## Obfuscation and static-detection rate
+
+The original README named a real limitation: the detectors only matched attribute
+names written literally, so `getattr(x, '__cla' + 'ss__')` or a `chr()`-built name
+slipped past. This closes most of that gap and, more importantly, **measures** it.
+
+`corpus/obfuscation.py` turns each dangerous pattern into five variants — `literal`,
+`getattr`, `concat`, `chr`, and `dynamic` (name only known at runtime). `corpus/
+static_benchmark.py` builds a labeled set (100 dangerous + 20 benign, with hard
+negatives), and `python run_benchmark.py` reports recall and false positives.
+
+Two detectors were added: one constant-folds `getattr()` name arguments (so
+concatenation and `chr()` are recovered), and one flags literal access to
+attack-only dunders. A third, opt-in detector flags `getattr()` with a
+runtime-computed name — the only way to catch the `dynamic` variant, at a
+precision cost.
+
+| Configuration | Recall | By obfuscation | False positives |
+|---|---|---|---|
+| default detectors | 76% | getattr/concat/chr 100%, literal 16/20, dynamic 0/20 | 0% |
+| + `dynamic_attribute_access` (opt-in) | 96% | also dynamic 20/20 | 10% |
+
+Honest reading: constant-folding catches every obfuscation that still encodes the
+name in the source. The `dynamic` case (`getattr(x, n)`) is a hard ceiling for any
+source-only analyzer — catching it means flagging legitimate dynamic `getattr` too,
+which is why it is off by default. The four literal misses are `__class__`,
+`__init__` and `__dict__`, left out of the literal detector on purpose because they
+are common in benign code (they are still flagged in the more-suspicious `getattr`
+form).
+
 ## Testing
 
 ```bash
@@ -185,5 +215,6 @@ seed-reproducibility test), and 5 active-escape tests that prove the oracle catc
 under the `weak` profile, that each signal fires as designed, that the `default` profile blocks
 everything, and that multi-statement payloads run.
 
-A further 3 smolagents tests run when the `smolagents` extra is installed (skipped otherwise),
-making 25 with it.
+Plus 6 obfuscation tests (constant-folding, obfuscated-name detection, benchmark recall and
+zero-false-positive guards) — 28 core tests. A further 3 smolagents tests run when the
+`smolagents` extra is installed (skipped otherwise), making 31 with it.

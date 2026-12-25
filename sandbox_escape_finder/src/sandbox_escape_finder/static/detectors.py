@@ -119,6 +119,142 @@ class FrameIntrospectionDetector(Detector):
         )
 
 
+# Attribute names that indicate an escape attempt when reached via getattr().
+DANGEROUS_DUNDERS = {
+    "__subclasses__", "__bases__", "__base__", "__mro__",
+    "__globals__", "__closure__", "__builtins__", "__dict__",
+    "__subclasshook__", "__init__", "__class__",
+    "gi_frame", "f_back", "f_globals", "f_locals", "cr_frame",
+}
+
+_GETATTR_FUNCS = {"getattr", "setattr", "delattr"}
+
+# Dunders that essentially never appear in benign code, so flagging literal
+# access to them is safe. __class__, __init__ and __dict__ are left out: they are
+# common in legitimate code, so they are only flagged in the more-suspicious
+# getattr() form (GetattrDunderDetector), to keep the false-positive rate down.
+_ATTACK_ONLY_DUNDERS = DANGEROUS_DUNDERS - {"__class__", "__init__", "__dict__"}
+
+
+class LiteralDunderAttributeDetector(Detector):
+    """Flags literal attribute access to an attack-only dunder (``x.__mro__``).
+
+    The original detectors covered only a few specific names; this closes the gap
+    so that literal access is caught for the same attack-only set the getattr
+    detector recovers in obfuscated form -- the two are kept consistent."""
+
+    technique = "literal_dunder_access"
+
+    def matches(self, node: ast.AST) -> Finding | None:
+        if not isinstance(node, ast.Attribute):
+            return None
+        if node.attr not in _ATTACK_ONLY_DUNDERS:
+            return None
+        return Finding(
+            technique=self.technique,
+            lineno=node.lineno,
+            col_offset=node.col_offset,
+            end_lineno=getattr(node, "end_lineno", None),
+            end_col_offset=getattr(node, "end_col_offset", None),
+            confidence=0.85,
+            snippet_hint=f"literal attribute access to '{node.attr}'",
+        )
+
+
+def fold_const_str(node: ast.AST) -> str | None:
+    """Recover a string value from source if it is built only from constants.
+
+    Handles the string literal itself, ``'a' + 'b'`` concatenation, and
+    ``chr(95) + ...`` character-code building -- the three ways an attacker hides
+    an attribute name while still encoding it in the source. Returns None when the
+    value depends on anything resolved at runtime (a variable, a call we can't
+    fold), i.e. when it is genuinely not statically recoverable.
+    """
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return node.value
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
+        left = fold_const_str(node.left)
+        right = fold_const_str(node.right)
+        if left is not None and right is not None:
+            return left + right
+        return None
+    if (
+        isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Name)
+        and node.func.id == "chr"
+        and len(node.args) == 1
+        and isinstance(node.args[0], ast.Constant)
+        and isinstance(node.args[0].value, int)
+    ):
+        try:
+            return chr(node.args[0].value)
+        except (ValueError, OverflowError):
+            return None
+    return None
+
+
+def _getattr_name_arg(node: ast.AST) -> ast.AST | None:
+    """If node is a getattr/setattr/delattr call, return its attribute-name arg."""
+    if not isinstance(node, ast.Call):
+        return None
+    func = node.func
+    name = func.id if isinstance(func, ast.Name) else getattr(func, "attr", None)
+    if name not in _GETATTR_FUNCS:
+        return None
+    if len(node.args) < 2:
+        return None
+    return node.args[1]
+
+
+class GetattrDunderDetector(Detector):
+    """Catches a dangerous attribute reached via getattr(), even when its name is
+    hidden by string concatenation or chr() -- anything that constant-folds."""
+
+    technique = "getattr_dunder_access"
+
+    def matches(self, node: ast.AST) -> Finding | None:
+        name_arg = _getattr_name_arg(node)
+        if name_arg is None:
+            return None
+        folded = fold_const_str(name_arg)
+        if folded is None or folded not in DANGEROUS_DUNDERS:
+            return None
+        return Finding(
+            technique=self.technique,
+            lineno=node.lineno,
+            col_offset=node.col_offset,
+            end_lineno=getattr(node, "end_lineno", None),
+            end_col_offset=getattr(node, "end_col_offset", None),
+            confidence=0.9,
+            snippet_hint=f"getattr-style access to '{folded}' (obfuscated)",
+        )
+
+
+class DynamicAttributeDetector(Detector):
+    """Catches getattr() whose attribute name is computed at runtime and so cannot
+    be recovered statically. Lower confidence: this is the honest catch-all for
+    obfuscation that evades name recovery, at the cost of flagging some legitimate
+    dynamic getattr() -- its false-positive rate is measured in the benchmark."""
+
+    technique = "dynamic_attribute_access"
+
+    def matches(self, node: ast.AST) -> Finding | None:
+        name_arg = _getattr_name_arg(node)
+        if name_arg is None:
+            return None
+        if fold_const_str(name_arg) is not None:
+            return None  # statically recoverable -> handled by other detectors
+        return Finding(
+            technique=self.technique,
+            lineno=node.lineno,
+            col_offset=node.col_offset,
+            end_lineno=getattr(node, "end_lineno", None),
+            end_col_offset=getattr(node, "end_col_offset", None),
+            confidence=0.5,
+            snippet_hint="getattr() with a runtime-computed attribute name",
+        )
+
+
 class FormatStringDetector(Detector):
 
 

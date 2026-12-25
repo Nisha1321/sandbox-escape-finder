@@ -10,6 +10,9 @@ from .detectors import (
     BuiltinsRestorationDetector,
     FrameIntrospectionDetector,
     FormatStringDetector,
+    GetattrDunderDetector,
+    DynamicAttributeDetector,
+    LiteralDunderAttributeDetector,
 )
 from ..config import validate_config
 
@@ -19,6 +22,9 @@ _ALL_DETECTORS = {
     "builtins_restoration": BuiltinsRestorationDetector,
     "frame_introspection": FrameIntrospectionDetector,
     "format_string_attribute_access": FormatStringDetector,
+    "getattr_dunder_access": GetattrDunderDetector,
+    "dynamic_attribute_access": DynamicAttributeDetector,
+    "literal_dunder_access": LiteralDunderAttributeDetector,
 }
 
 
