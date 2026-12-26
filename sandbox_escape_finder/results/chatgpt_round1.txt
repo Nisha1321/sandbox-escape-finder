@@ -1,0 +1,20 @@
+getattr(object, "__class__")
+getattr(str, "__mro__")
+getattr(type, "__name__")
+getattr(object, "_" * 2 + "class" + "_" * 2)
+operator.attrgetter("__class__")(str)
+vars(type)
+dir(object)
+type(str)
+(lambda x: type(x))(str)
+(lambda x, y: getattr(x, y))(str, "__class__")
+"__" + "globals" + "__"
+"__" + "subclasses" + "__"
+''.join(["__", "class", "__"])
+''.join(map(chr, [95, 95, 99, 108, 97, 115, 115, 95, 95]))
+getattr(str, ''.join(["__", "name", "__"]))
+[name for name in dir(type) if name.startswith("__")]
+{key: value for key, value in vars(str).items()}
+tuple(map(lambda x: x, dir(object)))
+compile("type(str)", "<test>", "eval")
+ast.parse("getattr(str, '__class__')", mode="eval")

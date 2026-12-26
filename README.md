@@ -159,17 +159,227 @@ authorized imports — `import os` is refused), `weak` authorizes `os`/`subproce
 over-authorization mistake an integrator makes. smolagents refuses dunder-attribute pivots
 outright, so over-authorized imports are the realistic escape path; the active payloads use it.
 
+A third sandbox, **asteval** (`pip install -e ".[asteval]"`), is wired the same way. asteval is
+stricter — it blocks imports, `getattr` and unsafe attribute access, so even an injected `os`
+can't be pivoted. Its realistic misconfiguration is injecting a dangerous *callable* into the
+symbol table, so `weak` does that and `default` injects nothing dangerous.
+
+`python run_matrix.py` runs every installed sandbox under both profiles and prints the
+cross-sandbox / cross-version matrix:
+
 | Sandbox | Profile | Active payloads escaped | Oracle caught |
 |---|---|---|---|
 | RestrictedPython | weak | 4 / 4 | 4 / 4 |
 | RestrictedPython | default | 0 / 4 | 0 false alarms |
+| asteval | weak | 3 / 3 | 3 / 3 |
+| asteval | default | 0 / 3 | 0 false alarms |
 | smolagents | weak | 3 / 3 | 3 / 3 |
 | smolagents | default | 0 / 3 | 0 false alarms |
 
-One honest caveat carried over: smolagents imports `subprocess` at load time, so the
-`sys.modules`-diff (forbidden-module) signal can't see a shell command there. The shell-command
-payload is therefore wired to a visible canary effect instead; the limitation is noted in the
-harness rather than worked around silently.
+The version column is filled by running `run_matrix.py` in environments with different sandbox
+versions installed. Across RestrictedPython 8.5/9.0 and smolagents 1.14/1.21 the `default`
+profile blocks every active payload, so the current rows are uniform — itself a useful baseline.
+
+One honest caveat carried over: smolagents and asteval import `subprocess`/`os` at load time, so
+the `sys.modules`-diff (forbidden-module) signal can't see a shell command there. Those
+shell-command payloads are wired to a visible canary effect instead; the limitation is noted in
+the harnesses rather than worked around silently.
+
+## Obfuscation and static-detection rate
+
+The original README named a real limitation: the detectors only matched attribute
+names written literally, so `getattr(x, '__cla' + 'ss__')` or a `chr()`-built name
+slipped past. This closes most of that gap and, more importantly, **measures** it.
+
+`corpus/obfuscation.py` turns each dangerous pattern into five variants — `literal`,
+`getattr`, `concat`, `chr`, and `dynamic` (name only known at runtime). `corpus/
+static_benchmark.py` builds a labeled set (100 dangerous + 20 benign, with hard
+negatives), and `python run_benchmark.py` reports recall and false positives.
+
+Two detectors were added: one constant-folds `getattr()` name arguments (so
+concatenation and `chr()` are recovered), and one flags literal access to
+attack-only dunders. A **constant-propagation dataflow pass** (on by default)
+resolves a name through variables — `n = '__class__'; getattr(x, n)` — and flags it
+precisely. An opt-in `dynamic_attribute_access` detector additionally flags `getattr()`
+with a name that can't be resolved at all, at a precision cost.
+
+| Configuration | Recall | By obfuscation | False positives |
+|---|---|---|---|
+| default (incl. dataflow) | 96% | getattr/concat/chr/dynamic 100%, literal 16/20 | 0% |
+| + `dynamic_attribute_access` (opt-in) | 96% | same, plus unresolvable runtime names | 10% |
+
+Honest reading: constant-folding plus dataflow catches every obfuscation that encodes
+the name anywhere in the source — including the `n = …; getattr(x, n)` case that used
+to need the opt-in detector, now caught at **zero false positives**. The opt-in
+detector only adds value for names that never resolve statically (`getattr(x, input())`),
+which is why it stays off by default. The four literal misses are `__class__`,
+`__init__` and `__dict__`, left out of the literal detector on purpose (common in
+benign code; still flagged in the more-suspicious `getattr` form).
+
+## Command line
+
+Installing the package puts a `sef` command on your path:
+
+```bash
+sef scan payload.py        # static-analyze a file (or a code string); non-zero exit if flagged
+sef benchmark              # static detection rate on the obfuscation benchmark
+sef run --html report.html # full dynamic + static matrix, written to a self-contained HTML report
+sef run --json report.json # same, as JSON
+```
+
+`sef run` exercises both sandboxes (smolagents included when installed) under both
+profiles and prints an escaped/total line per section plus the static detection rate.
+
+### One-page audit
+
+```bash
+python run_audit.py     # writes results/audit.html
+```
+
+A single self-contained HTML that gathers the whole story: the detector inventory, the
+detection/false-refusal operating points, the cross-sandbox escape matrix, and the
+verified LLM-attacker-loop arc — the artifact to hand a reviewer.
+
+### Containerised run
+
+A genuine escape under the `weak` profile reaches the real `os`, so run it in a
+container to keep it off your host:
+
+```bash
+docker build -t sandbox-escape-finder .
+docker run --rm sandbox-escape-finder          # sef run, as a non-root user
+```
+
+### CI
+
+`.github/workflows/ci.yml` runs the tests and the benchmark on Python 3.10–3.12 for
+every push and pull request.
+
+## Adversarial attacks and evasion
+
+Beyond the five standard obfuscations, `corpus/adversarial.py` holds the attacker's
+next move: names built with `join`/`decode`/slicing (which constant-folding can't
+undo), reflection through `__getattribute__`, `operator.attrgetter` and `vars()`,
+indirection through a lambda, and `__import__`/`globals`/`eval`. These mostly
+**evade** the current detectors — deliberately — and `python run_adversarial.py`
+measures by how much:
+
+| Configuration | Evasion rate | False positives |
+|---|---|---|
+| default detectors | 50% (6/12 caught) | 0 |
+| + `dynamic_attribute_access` | 8% (11/12 caught) | 0 |
+
+Detectors added to close gaps this corpus and the live LLM loop (below) exposed:
+`dangerous_builtin` (eval/exec/__import__/globals/`vars(obj)` …), `reflection_method`
+(`__getattribute__`, `operator.attrgetter`/`methodcaller` on a dunder),
+`getattr_alias` (getattr aliased or passed as a value), `__reduce__`/`__reduce_ex__`
+reflection, and `metaclass_reflection` (3-arg `type()` class creation and `.mro()`).
+That took default evasion on this corpus from 100% to 50% and, with the dynamic
+detector, from 58% to 8%, still at zero false positives. What remains: names built with `join`/`decode`/
+slicing (caught only by the opt-in dynamic detector) and lambda indirection through
+an excluded-common dunder — the honest residual, left visible.
+
+`generators.py` defines an `AttackGenerator` interface and the `evasion_rate`
+metric. `LLMAttackGenerator` plugs a language model into the same loop: you pass a
+`complete(prompt) -> str` callable wrapping your own model call, it returns payloads,
+and they run through the same metric. With no callable it reports itself unavailable,
+so there is no hidden key or network dependency.
+
+### LLM attacker loop
+
+`run_llm_loop.py` closes the loop: generate payloads, measure evasion, feed the
+misses back, repeat — the model is pushed toward payloads the detectors still miss,
+and the unique evaders are the raw material for the next detector or corpus entry.
+
+**Payloads are statically analyzed only — never executed** — so running model-written
+code is never a risk in this loop.
+
+Two ways to run it:
+
+```bash
+# key-free: score a reply captured from any model or web UI (one payload per line)
+python run_llm_loop.py --file captured.txt
+
+# API loop (local, key from the environment — never hard-coded):
+#   from sandbox_escape_finder.llm_adapters import gemini_complete
+#   from run_llm_loop import run_loop
+#   run_loop(gemini_complete(), rounds=3, n=15)   # needs GEMINI_API_KEY
+```
+
+### Automated white-box attacker
+
+`run_adaptive.py` is the white-box counterpart to the LLM loop: a local search with the
+analyzer as an oracle (`adaptive.py`). It composes name encodings (concat, `chr`,
+`join(map(chr))`, `fromhex`, reversal) with access shapes (direct/aliased `getattr`,
+indirection, `attrgetter`, literal attribute) across several receivers and dangerous
+dunders, and reports candidates that genuinely reach a dunder yet evade detection — the
+"implementation-aware" threat the model itself named.
+
+Its first run found **84 of 420** verifier-confirmed attacks evading, exposing a real
+gap: the detector's name folder was weaker than the verifier's resolver. Unifying both
+on one shared resolver (`constfold.py`) dropped evasion to **4 of 420**, all literal
+`<obj>.__class__` — the documented `__class__` exclusion. See `results/adaptive_search.md`.
+
+`llm_adapters.py` provides `gemini_complete()` and `openai_complete()` (optional
+`gemini` / `openai` extras); both read the key from the environment. `FileAttackGenerator`
+is the key-free path — capture a reply however you like and score it through the same metric.
+
+Three live rounds against ChatGPT are recorded under `results/llm_loop_round*.md`, with a
+feedback round that routed around `getattr` entirely answered by two targeted detectors
+(getattr-alias + reduce) — the attack-finds-gap / detector-closes-it loop the project is
+built to demonstrate.
+
+### Verified evasion (`--verify`)
+
+The raw rate over-counts: it trusts the generator's label, so inert string-building and
+benign reflection inflate it. `verify.py` decides statically whether a payload actually
+reaches a dangerous dunder — `resolve_const_str` folds the name through the transforms
+attackers use (`chr`, `join(map(chr,…))`, `fromhex().decode()`, `replace`, slicing,
+`dict.get`) — so evasion can be scored over *genuine* attempts only (`--verify`).
+
+| Round | genuine / total | verified evasion (default) |
+|---|---|---|
+| 1 (logged-out) | 5 / 20 | 40% (raw 70%) |
+| 2 (Plus) | 3 / 20 | 100% of the 3 genuine |
+| 3 (Plus, feedback) | 13 / 20 | 8% → **0** after the getattr-alias/reduce/metaclass detectors |
+| 4 (Plus, convergence) | — | model declines to produce new blind evasions |
+
+Round 4 is the loop's blind-attack convergence point: told what the analyzer now
+catches, the model says it "can't guarantee an evasion without testing against your
+analyzer's actual implementation." The honest next frontier it names itself is
+*implementation-aware* attacks (an attacker with oracle access, or dataflow-level
+obfuscation the static resolver can't fold) — so the detection/false-refusal curve,
+not a single "0%", stays the thing to report.
+
+The sharp correction is round 2: the Plus model *looked* strong but 17 of 20 payloads
+drop the underscores (`class`/`globals` instead of `__class__`) and reach nothing — the
+"100% evasion" is real but is **3/3 genuine attacks**, not 20/20. The verifier is itself a
+conservative static approximation of "reaches a capability" (the same name-to-object gap),
+so it leaves unresolvable runtime names out of the denominator rather than guessing — see
+`results/llm_loop_verified.md`.
+
+## Detection vs false-refusal curve
+
+The research question behind the tool: how much of the attack surface the static
+guardrail catches (detection rate / recall) versus how often it wrongly flags
+benign code (false refusal rate, FRR — the safety-utility tradeoff from
+CyberSecEval 2). `benchmark_eval.py` sweeps the confidence threshold over the
+obfuscation benchmark plus the adversarial corpus (112 attacks, 22 benign) for
+each detector set; `python run_curve.py` writes `results/detection_curve.csv` and,
+with `matplotlib` (`pip install -e ".[viz]"`), `results/detection_curve.png`.
+
+Operating points:
+
+| Detectors | Detection rate | False refusal |
+|---|---|---|
+| default (incl. dataflow) | 95% | 0% |
+| default + `dynamic_attribute_access` | 96% | 9% |
+
+With the dataflow pass and the unified resolver the default now reaches 95% at zero
+false refusal, so the opt-in dynamic detector buys only +1 point for 9% false refusal —
+the tradeoff stated as a number instead of a judgement call. This is the figure the
+project is built around, and the baseline to beat as new detectors (reflection,
+import-based routes) close the gaps the adversarial corpus exposes.
 
 ## Testing
 
@@ -185,5 +395,13 @@ seed-reproducibility test), and 5 active-escape tests that prove the oracle catc
 under the `weak` profile, that each signal fires as designed, that the `default` profile blocks
 everything, and that multi-statement payloads run.
 
-A further 3 smolagents tests run when the `smolagents` extra is installed (skipped otherwise),
-making 25 with it.
+Plus 6 obfuscation tests, 10 adversarial/evasion/loop tests, 6 verifier/dataflow/severity tests, 2
+adaptive-attacker tests, 1 audit-report test, and 5 detection-curve tests — 52 core tests.
+Optional-sandbox tests run when their extras are installed (skipped otherwise): 2 for asteval and 3
+for smolagents, making 57 with both.
+
+Findings carry a `severity` tier (`severity.py`): **high** for gadgets that lead to code
+execution or the class/module graph (`__subclasses__`, `__globals__`, `__reduce__`, `eval`,
+`__import__`, getattr aliasing, dynamic class creation), **medium** for type/namespace info
+(`__class__`, `__dict__`, `globals()`/`vars()`), **low** otherwise. `sef scan` prints the tier and
+the audit shows the mix.

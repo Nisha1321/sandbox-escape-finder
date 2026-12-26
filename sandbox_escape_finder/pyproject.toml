@@ -13,7 +13,14 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=7.0"]
+gemini = ["google-generativeai>=0.7"]
+openai = ["openai>=1.0"]
 smolagents = ["smolagents>=1.14"]
+asteval = ["asteval>=1.0"]
+viz = ["matplotlib>=3.5"]
+
+[project.scripts]
+sef = "sandbox_escape_finder.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

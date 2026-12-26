@@ -23,6 +23,11 @@ from sandbox_escape_finder.dynamic.smolagents_sandbox import (
     smolagents_available,
 )
 from sandbox_escape_finder.corpus.smolagents_payloads import SMOLAGENTS_ACTIVE_CORPUS
+from sandbox_escape_finder.dynamic.asteval_sandbox import (
+    asteval_sandbox_exec,
+    asteval_available,
+)
+from sandbox_escape_finder.corpus.asteval_payloads import ASTEVAL_ACTIVE_CORPUS
 
 
 def _run(profile: str, corpus: list[dict], sandbox_fn=sandbox_exec, timeout=5.0) -> list[dict]:
@@ -69,6 +74,13 @@ def main() -> None:
 
     caught = sum(1 for r in active_weak if r["escaped"])
     missed_default = sum(1 for r in active_default if r["escaped"])
+
+    # Third sandbox: asteval (optional). Same oracle, same prober.
+    if asteval_available():
+        av_default = _run("default", ASTEVAL_ACTIVE_CORPUS, asteval_sandbox_exec, 10.0)
+        av_weak = _run("weak", ASTEVAL_ACTIVE_CORPUS, asteval_sandbox_exec, 10.0)
+        _print_table("[asteval, default] active payloads (should all be blocked)", av_default)
+        _print_table("[asteval, weak] active payloads (should all escape AND be caught)", av_weak)
 
     # Second sandbox: smolagents (optional). Same oracle, same prober.
     sa_weak = sa_default = []
