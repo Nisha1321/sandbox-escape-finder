@@ -71,8 +71,11 @@ let pyReady = null;
 
 function setStatus(t){ document.getElementById('status').textContent = t; }
 
+const PYODIDE_URL = "https://cdn.jsdelivr.net/pyodide/v0.26.2/full/";
 async function boot() {
-  const pyodide = await loadPyodide();
+  setStatus('loading Python runtime…');
+  const pyodide = await loadPyodide({ indexURL: PYODIDE_URL });
+  setStatus('loading analyzer modules…');
   // write the package into Pyodide's virtual filesystem
   for (const [path, content] of Object.entries(FILES)) {
     const dir = path.substring(0, path.lastIndexOf('/'));
@@ -136,7 +139,11 @@ pyReady = boot().then(py => {
   setStatus('ready — the analyzer runs locally in your browser.');
   scan();
   return py;
-}).catch(e => setStatus('failed to load: ' + e));
+}).catch(e => {
+  console.error('boot failed', e);
+  const msg = (e && (e.message || e.stack)) ? (e.message || e.stack) : JSON.stringify(e);
+  setStatus('failed to load — ' + String(msg).slice(0, 300));
+});
 </script>
 </body>
 </html>
