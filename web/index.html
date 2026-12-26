@@ -59,7 +59,7 @@
   </div>
   <div id="out"></div>
 
-  <p class="foot">build 2 · Part of <a href="https://github.com/Nisha1321/sandbox-escape-finder" target="_blank" rel="noopener">github.com/Nisha1321/sandbox-escape-finder</a>.
+  <p class="foot">build 3 · Part of <a href="https://github.com/Nisha1321/sandbox-escape-finder" target="_blank" rel="noopener">github.com/Nisha1321/sandbox-escape-finder</a>.
     The dynamic escape-execution side of the project is intentionally not included here.</p>
 </div>
 
@@ -78,10 +78,19 @@ async function boot() {
   const pyodide = await loadPyodide({ indexURL: PYODIDE_URL });
   window.__sef_stage = 'writeFiles';
   setStatus('loading analyzer modules…');
-  // write the package into Pyodide's virtual filesystem
+  // write the package into Pyodide's virtual filesystem.
+  // per-segment mkdir with try/catch so re-creating an existing dir never throws.
+  const mkdirp = (dir) => {
+    let cur = '';
+    for (const p of dir.split('/')) {
+      if (!p) continue;
+      cur = cur ? cur + '/' + p : p;
+      try { pyodide.FS.mkdir(cur); } catch (e) { /* already exists */ }
+    }
+  };
   for (const [path, content] of Object.entries(FILES)) {
     const dir = path.substring(0, path.lastIndexOf('/'));
-    if (dir) pyodide.FS.mkdirTree(dir);
+    if (dir) mkdirp(dir);
     pyodide.FS.writeFile(path, content);
   }
   window.__sef_stage = 'import';
