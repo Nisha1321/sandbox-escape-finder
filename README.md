@@ -1,5 +1,7 @@
 # sandbox_escape_finder
 
+**Live demo:** https://nisha1321.github.io/sandbox-escape-finder/ — paste Python, see what the static detectors flag (runs in your browser via Pyodide; nothing is executed).
+
 A static analyzer and dynamic prober for evaluating [RestrictedPython](https://github.com/zopefoundation/RestrictedPython)'s
 robustness against known Python sandbox-escape techniques.
 
