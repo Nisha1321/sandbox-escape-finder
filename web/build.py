@@ -119,7 +119,7 @@ _TEMPLATE = r"""<!doctype html>
   </div>
   <div id="out"></div>
 
-  <p class="foot">Part of <a href="https://github.com/Nisha1321/sandbox-escape-finder" target="_blank" rel="noopener">github.com/Nisha1321/sandbox-escape-finder</a>.
+  <p class="foot">build 2 · Part of <a href="https://github.com/Nisha1321/sandbox-escape-finder" target="_blank" rel="noopener">github.com/Nisha1321/sandbox-escape-finder</a>.
     The dynamic escape-execution side of the project is intentionally not included here.</p>
 </div>
 
@@ -133,8 +133,10 @@ function setStatus(t){ document.getElementById('status').textContent = t; }
 
 const PYODIDE_URL = "https://cdn.jsdelivr.net/pyodide/v0.26.2/full/";
 async function boot() {
+  window.__sef_stage = 'loadPyodide';
   setStatus('loading Python runtime…');
   const pyodide = await loadPyodide({ indexURL: PYODIDE_URL });
+  window.__sef_stage = 'writeFiles';
   setStatus('loading analyzer modules…');
   // write the package into Pyodide's virtual filesystem
   for (const [path, content] of Object.entries(FILES)) {
@@ -142,6 +144,7 @@ async function boot() {
     if (dir) pyodide.FS.mkdirTree(dir);
     pyodide.FS.writeFile(path, content);
   }
+  window.__sef_stage = 'import';
   pyodide.runPython(`
 import sys
 sys.path.insert(0, '')
@@ -200,9 +203,11 @@ pyReady = boot().then(py => {
   scan();
   return py;
 }).catch(e => {
-  console.error('boot failed', e);
-  const msg = (e && (e.message || e.stack)) ? (e.message || e.stack) : JSON.stringify(e);
-  setStatus('failed to load — ' + String(msg).slice(0, 300));
+  console.error('BOOT FAIL', e);
+  let d;
+  try { d = (e && e.message) || (e && e.toString && e.toString()) || JSON.stringify(e) || ('type:'+typeof e); }
+  catch (_) { d = 'unprintable error'; }
+  setStatus('failed at ' + (window.__sef_stage||'?') + ': ' + String(d).slice(0,280));
 });
 </script>
 </body>
